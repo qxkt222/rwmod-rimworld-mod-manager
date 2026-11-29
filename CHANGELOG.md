@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.8.1] - 2026-11-29
+
+### Added
+
+- **功能完整性巡检**（`python -m tools.integrity`）—— 临时 HOME 沙箱内运行：
+  9 项静态契约（功能路由 / 路由挂载 / OpenAPI 与 generated.ts / 前端调用 /
+  面板三方一致 / 迁移链 / 模块导入 / CLI）、13 条行为链路（下载内核、
+  ModsConfig 批量启停与撤销、档案、Mod 设置、备份回滚、排序、标签、队列、
+  多实例、只读 API、性能守门）、真实安装路径守卫，以及与基线快照的差异比对
+  （路由 / 面板 / 功能 / 模型字段消失即失败）
+- 巡检接入本地门禁与 CI；新增 19 个 pytest 用例
+
+### Fixed
+
+- `is_game_running()` 在 `PYTHONUTF8=1` 下按 UTF-8 解码 `tasklist` 的 OEM 输出，
+  解码异常被吞成「游戏未运行」——改为 `errors="replace"`
+- pytest 收集阶段导入 `rwmod.server` 会向真实 `~/.rwmod.log` 追加日志——
+  改为测试内懒导入
+
+### Changed
+
+- Web 默认端口 8000 → **8001**（避开 SillyTavern），`start.bat` 同步
+- 本地门禁的 ruff / ruff format 覆盖 `tests/` 与 `tools/`，mypy 覆盖
+  `tools/integrity`，与 CI 完全一致
+
 ## [0.8.0] - 2026-11-07
 
 ### Changed

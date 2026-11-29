@@ -37,8 +37,8 @@ if errorlevel 1 (
 cd ..
 
 :start
-echo [2/2] Starting server on http://localhost:8000 ...
-start "" http://localhost:8000
-.venv\Scripts\python.exe -m uvicorn rwmod.server:app --host 0.0.0.0 --port 8000
+echo [2/2] Starting server on http://localhost:8001 ...
+start "" http://localhost:8001
+.venv\Scripts\python.exe -m uvicorn rwmod.server:app --host 0.0.0.0 --port 8001
 
 pause

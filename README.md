@@ -95,13 +95,19 @@ rwmod check-order                   # 分析排序
 ## 🧪 开发与质量
 
 ```bash
-# 后端一键门禁：import smoke / ruff / ruff format / pytest / mypy strict / bandit
+# 后端一键门禁：import smoke / ruff / ruff format / pytest / mypy strict / bandit /
+# 功能完整性巡检
 python run_tests.py
 
 # 单项
 uv run pytest -m "not network"
 uv run mypy src/rwmod/
 uv run bandit -c pyproject.toml -r src/
+
+# 功能完整性巡检（在临时 HOME 沙箱中跑，不碰真实数据）
+uv run python -m tools.integrity            # 静态契约 + 13 条行为链路 + 基线比对
+uv run python -m tools.integrity --no-chains  # 只跑静态契约，几秒内返回
+uv run python -m tools.integrity --update-baseline  # 有意删除功能后重建基线
 
 # 前端
 cd frontend

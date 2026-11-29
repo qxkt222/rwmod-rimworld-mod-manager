@@ -50,14 +50,15 @@ Invariants that are invisible from the code layout and expensive to rediscover:
   first (`cd frontend && npm install && npm run build`, or `python tools/build_frontend.py`),
   and `/` answers 503 with that instruction when the build is missing.
 - **`python run_tests.py` is the local gate** — import smoke, ruff, ruff format,
-  pytest, mypy strict and bandit in one shot.
+  pytest, mypy strict, bandit and the functional-integrity sweep
+  (`python -m tools.integrity`) in one shot.
 
 ## Definition of Done
 
 A task is done only when all of these hold:
 
 1. `python run_tests.py` is green — import smoke, ruff, ruff format, pytest, mypy
-   strict and bandit all pass.
+   strict, bandit and `python -m tools.integrity` all pass.
 2. **The main agent runs the gate itself.** A subagent reporting "all tests pass"
    is not evidence and does not close the task.
 3. Behavior changed by the task is covered by a test. No new untested branch.

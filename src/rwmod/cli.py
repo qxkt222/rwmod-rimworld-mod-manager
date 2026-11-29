@@ -47,7 +47,9 @@ def setup() -> None:
 @app.command(name="web")
 def web(
     host: str = typer.Option("0.0.0.0", "--host", help="监听地址"),  # nosec B104 — LAN access by design
-    port: int = typer.Option(8000, "--port", help="监听端口"),
+    port: int = typer.Option(
+        8001, "--port", help="监听端口（默认 8001，避开 SillyTavern 的 8000）"
+    ),
 ) -> None:
     """启动 Web UI (FastAPI + 前端静态资源).
 

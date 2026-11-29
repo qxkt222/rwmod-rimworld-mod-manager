@@ -4,7 +4,7 @@ rwmod 完整测试套件 — 一键运行
 用法：
     .venv\\Scripts\\python.exe run_tests.py
 
-自动安装缺失的 dev 工具后运行全部 6 项检查。
+自动安装缺失的 dev 工具后运行全部 7 项检查。
 """
 
 import os
@@ -167,7 +167,18 @@ print(f'  ✅ 全部 {len(checks)} 项导入通过')
             (
                 "ruff lint",
                 run(
-                    ["-m", "ruff", "check", "src/", "--select", "E,F,W,I,UP,B,SIM"],
+                    # Same scope as CI (.github/workflows/ci.yml), so a local
+                    # green cannot hide lint errors that only CI would see.
+                    [
+                        "-m",
+                        "ruff",
+                        "check",
+                        "src/",
+                        "tests/",
+                        "tools/",
+                        "--select",
+                        "E,F,W,I,UP,B,SIM",
+                    ],
                     "ruff lint 检查",
                 ),
             )
@@ -184,7 +195,7 @@ print(f'  ✅ 全部 {len(checks)} 项导入通过')
             (
                 "ruff format",
                 run(
-                    ["-m", "ruff", "format", "--check", "src/"],
+                    ["-m", "ruff", "format", "--check", "src/", "tests/", "tools/"],
                     "ruff format 检查",
                 ),
             )
@@ -222,7 +233,13 @@ print(f'  ✅ 全部 {len(checks)} 项导入通过')
             (
                 "mypy 类型检查",
                 run(
-                    ["-m", "mypy", "src/rwmod/", "--config-file=pyproject.toml"],
+                    [
+                        "-m",
+                        "mypy",
+                        "src/rwmod/",
+                        "tools/integrity/",
+                        "--config-file=pyproject.toml",
+                    ],
                     "mypy 类型检查",
                 ),
             )
@@ -243,6 +260,20 @@ print(f'  ✅ 全部 {len(checks)} 项导入通过')
         )
     else:
         results.append(("bandit (安装失败)", False))
+
+    # ── 7. 功能完整性巡检 ────────────────────────────────────
+    # Routes / panels / OpenAPI drift / migrations / behavioural chains, run
+    # inside a throwaway HOME. This is the check that fails when a refactor
+    # removes something a feature depends on, before a user notices.
+    results.append(
+        (
+            "功能完整性巡检",
+            run(
+                ["-m", "tools.integrity"],
+                "功能完整性巡检（路由/面板/链路/基线）",
+            ),
+        )
+    )
 
     # ── summary ──────────────────────────────────────────────
     print(f"\n{'═' * 60}")

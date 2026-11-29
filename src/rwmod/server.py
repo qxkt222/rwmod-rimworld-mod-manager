@@ -543,4 +543,4 @@ if STATIC_DIR.exists():
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("rwmod.server:app", host="0.0.0.0", port=8000, reload=False)  # nosec B104 — LAN access by design
+    uvicorn.run("rwmod.server:app", host="0.0.0.0", port=8001, reload=False)  # nosec B104 — LAN access by design

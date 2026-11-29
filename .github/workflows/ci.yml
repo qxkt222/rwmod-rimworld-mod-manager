@@ -34,7 +34,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: uv sync
-      - run: uv run mypy src/rwmod/
+      # tools/integrity is code the gate depends on; type-check it too.
+      - run: uv run mypy src/rwmod/ tools/integrity/
 
   # ── Tests + Coverage ────────────────────────────────────────────
   test:
@@ -51,6 +52,10 @@ jobs:
       # fire; 90% tracks reality (measured 91% at the 0.7.0 tag) and matches the
       # local gate in run_tests.py. Do not lower it to make a red build go away.
       - run: uv run pytest -m "not network" --cov=rwmod --cov-report=xml --cov-report=term-missing --cov-fail-under=90
+      # Route/panel/OpenAPI/field drift + behavioural chains, in a throwaway
+      # HOME. Local `run_tests.py` runs this too; the explicit CI step is what
+      # makes a green build mean the same thing as a green local gate.
+      - run: uv run python -m tools.integrity
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
         with:

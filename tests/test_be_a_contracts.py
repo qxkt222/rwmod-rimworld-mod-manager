@@ -20,7 +20,19 @@ from starlette.websockets import WebSocketDisconnect
 from rwmod.config import Config, current_instance_id
 from rwmod.models.schemas import QueueStateResponse
 from rwmod.queue import DownloadQueue, QueueItem
-from rwmod.server import JsonBodyLimitMiddleware
+
+
+def _json_body_limit_middleware(app: Any, *, max_bytes: int) -> Any:
+    """Build the real middleware, importing it only when a test runs.
+
+    ``rwmod.server`` calls ``init_logging()`` at import time, so a module-level
+    import runs during collection — *before* the autouse fixture redirects
+    ``~/.rwmod.log`` — and appends to the developer's real log on every gate
+    run (REV-017). Deferring the import keeps that redirect in place.
+    """
+    from rwmod.server import JsonBodyLimitMiddleware
+
+    return JsonBodyLimitMiddleware(app, max_bytes=max_bytes)
 
 
 @pytest.fixture
@@ -115,7 +127,7 @@ class TestJsonBodyLimit:
         async def app(scope: Any, receive: Any, send: Any) -> None:
             reached.append((await receive())["body"])
 
-        middleware = JsonBodyLimitMiddleware(app, max_bytes=8)
+        middleware = _json_body_limit_middleware(app, max_bytes=8)
         chunks = iter(
             [
                 {"type": "http.request", "body": b"12345", "more_body": True},
@@ -141,7 +153,7 @@ class TestJsonBodyLimit:
         async def app(scope: Any, receive: Any, send: Any) -> None:
             reached.append((await receive())["body"])
 
-        middleware = JsonBodyLimitMiddleware(app, max_bytes=64)
+        middleware = _json_body_limit_middleware(app, max_bytes=64)
         chunks = iter(
             [
                 {"type": "http.request", "body": b'{"a":', "more_body": True},
@@ -167,7 +179,7 @@ class TestJsonBodyLimit:
         async def app(scope: Any, receive: Any, send: Any) -> None:
             reached.append(True)
 
-        middleware = JsonBodyLimitMiddleware(app, max_bytes=4)
+        middleware = _json_body_limit_middleware(app, max_bytes=4)
 
         async def receive() -> dict[str, Any]:  # pragma: no cover — must not run
             raise AssertionError("multipart must stream through untouched")

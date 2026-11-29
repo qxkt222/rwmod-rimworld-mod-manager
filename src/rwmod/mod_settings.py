@@ -516,6 +516,12 @@ def is_game_running() -> bool:
                     ["tasklist", "/FI", f"IMAGENAME eq {exe}", "/NH"],
                     capture_output=True,
                     text=True,
+                    # tasklist emits the OEM code page (e.g. cp936 on a Chinese
+                    # Windows); decoding it as UTF-8 raises in the reader thread
+                    # when PYTHONUTF8=1, which silently turns the probe into
+                    # "not running". Replace undecodable bytes instead — the
+                    # ASCII image name we match on survives.
+                    errors="replace",
                     timeout=3,
                     check=False,
                 )
@@ -527,6 +533,7 @@ def is_game_running() -> bool:
             ["pgrep", "-f", "RimWorld"],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=3,
             check=False,
         )

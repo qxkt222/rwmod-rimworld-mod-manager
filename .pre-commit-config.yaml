@@ -28,7 +28,7 @@ repos:
     rev: v2.3.0
     hooks:
       - id: mypy
-        args: [--config-file=pyproject.toml, src/rwmod]
+        args: [--config-file=pyproject.toml, src/rwmod, tools/integrity]
         additional_dependencies: [pydantic, fastapi, typer, uvicorn, websockets, python-multipart, types-defusedxml]
         pass_filenames: false
 

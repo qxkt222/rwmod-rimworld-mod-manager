@@ -1,0 +1,778 @@
+{
+  "schema": 2,
+  "routes": [
+    "DELETE /api/backups/{filename}",
+    "DELETE /api/config/instances/{instance_id}",
+    "DELETE /api/profiles/{name}",
+    "DELETE /api/queue/{mod_id}",
+    "DELETE /api/tags/{mod_folder}",
+    "DELETE /api/tags/{mod_folder}/{tag}",
+    "GET /",
+    "GET /api/auto-check/result",
+    "GET /api/auto-update/status",
+    "GET /api/backups",
+    "GET /api/collection/preview/{collection_id}",
+    "GET /api/compat/check",
+    "GET /api/config",
+    "GET /api/dashboard",
+    "GET /api/download/stream",
+    "GET /api/history",
+    "GET /api/history/stats",
+    "GET /api/locale",
+    "GET /api/mod-settings",
+    "GET /api/mod-settings/backups",
+    "GET /api/mod-settings/{filename}",
+    "GET /api/mods",
+    "GET /api/mods/check-updates",
+    "GET /api/mods/compatibility",
+    "GET /api/mods/export",
+    "GET /api/mods/export-collection",
+    "GET /api/mods/health",
+    "GET /api/mods/localization",
+    "GET /api/onboarding/check",
+    "GET /api/profiles",
+    "GET /api/queue",
+    "GET /api/rimsort/check-order",
+    "GET /api/rimsort/steamdb/status",
+    "GET /api/saves",
+    "GET /api/saves/{save_name}",
+    "GET /api/search",
+    "GET /api/status",
+    "GET /api/steamcmd/check",
+    "GET /api/tags",
+    "GET /api/tags/by-tag/{tag}",
+    "GET /api/tags/{mod_folder}",
+    "GET /api/undo",
+    "GET /api/workshop/{mod_id}",
+    "GET /metrics",
+    "POST /api/auto-check/clear",
+    "POST /api/auto-update/run",
+    "POST /api/backups/cleanup",
+    "POST /api/backups/{workshop_id}/restore",
+    "POST /api/config",
+    "POST /api/config/instances",
+    "POST /api/config/instances/{instance_id}/activate",
+    "POST /api/download",
+    "POST /api/history/clear",
+    "POST /api/import/collection",
+    "POST /api/import/file",
+    "POST /api/import/sort",
+    "POST /api/locale",
+    "POST /api/mod-settings/backup-all",
+    "POST /api/mod-settings/{filename}/restore",
+    "POST /api/mods/active",
+    "POST /api/mods/batch/delete",
+    "POST /api/mods/batch/download",
+    "POST /api/mods/dependencies",
+    "POST /api/mods/import-local",
+    "POST /api/profiles/save",
+    "POST /api/profiles/{name}/restore",
+    "POST /api/queue/add",
+    "POST /api/queue/clear",
+    "POST /api/queue/pause",
+    "POST /api/queue/resume",
+    "POST /api/queue/retry",
+    "POST /api/queue/start",
+    "POST /api/rimsort/apply",
+    "POST /api/rimsort/compare",
+    "POST /api/rimsort/compare-file",
+    "POST /api/rimsort/generate",
+    "POST /api/rimsort/sort",
+    "POST /api/rimsort/steamdb/refresh",
+    "POST /api/saves/analyze",
+    "POST /api/saves/{save_name}/download-missing",
+    "POST /api/tags/{mod_folder}",
+    "POST /api/transfer/export",
+    "POST /api/transfer/import",
+    "POST /api/undo",
+    "PUT /api/mod-settings/{filename}"
+  ],
+  "panels": [
+    "backups",
+    "collection",
+    "config",
+    "dashboard",
+    "download",
+    "history",
+    "import",
+    "mods",
+    "profiles",
+    "queue",
+    "rimsort",
+    "saves",
+    "search",
+    "settings",
+    "tags"
+  ],
+  "features": {
+    "dashboard": {
+      "api": [
+        "GET /api/dashboard",
+        "GET /api/status"
+      ],
+      "cli": []
+    },
+    "download": {
+      "api": [
+        "GET /api/collection/preview/{collection_id}",
+        "GET /api/download/stream",
+        "POST /api/download",
+        "POST /api/import/collection"
+      ],
+      "cli": [
+        "download",
+        "import",
+        "import-collection"
+      ]
+    },
+    "search": {
+      "api": [
+        "GET /api/search",
+        "GET /api/workshop/{mod_id}"
+      ],
+      "cli": []
+    },
+    "import": {
+      "api": [
+        "POST /api/import/file",
+        "POST /api/import/sort"
+      ],
+      "cli": [
+        "import-sort"
+      ]
+    },
+    "queue": {
+      "api": [
+        "DELETE /api/queue/{mod_id}",
+        "GET /api/queue",
+        "POST /api/queue/add",
+        "POST /api/queue/clear",
+        "POST /api/queue/pause",
+        "POST /api/queue/resume",
+        "POST /api/queue/retry",
+        "POST /api/queue/start"
+      ],
+      "cli": []
+    },
+    "update": {
+      "api": [
+        "GET /api/auto-update/status",
+        "GET /api/mods/check-updates",
+        "POST /api/auto-update/run"
+      ],
+      "cli": []
+    },
+    "auto-check": {
+      "api": [
+        "GET /api/auto-check/result",
+        "POST /api/auto-check/clear"
+      ],
+      "cli": []
+    },
+    "mods": {
+      "api": [
+        "GET /api/mods",
+        "GET /api/mods/compatibility",
+        "GET /api/mods/export",
+        "GET /api/mods/export-collection",
+        "GET /api/mods/health",
+        "GET /api/mods/localization",
+        "POST /api/mods/active",
+        "POST /api/mods/batch/delete",
+        "POST /api/mods/batch/download",
+        "POST /api/mods/dependencies",
+        "POST /api/mods/import-local"
+      ],
+      "cli": [
+        "list"
+      ]
+    },
+    "rimsort": {
+      "api": [
+        "GET /api/rimsort/check-order",
+        "GET /api/rimsort/steamdb/status",
+        "POST /api/rimsort/apply",
+        "POST /api/rimsort/compare",
+        "POST /api/rimsort/compare-file",
+        "POST /api/rimsort/generate",
+        "POST /api/rimsort/sort",
+        "POST /api/rimsort/steamdb/refresh"
+      ],
+      "cli": [
+        "check-order",
+        "compat"
+      ]
+    },
+    "compat": {
+      "api": [
+        "GET /api/compat/check"
+      ],
+      "cli": []
+    },
+    "profiles": {
+      "api": [
+        "DELETE /api/profiles/{name}",
+        "GET /api/profiles",
+        "POST /api/profiles/save",
+        "POST /api/profiles/{name}/restore"
+      ],
+      "cli": [
+        "profile-delete",
+        "profile-list",
+        "profile-restore",
+        "profile-save"
+      ]
+    },
+    "backups": {
+      "api": [
+        "DELETE /api/backups/{filename}",
+        "GET /api/backups",
+        "POST /api/backups/cleanup",
+        "POST /api/backups/{workshop_id}/restore"
+      ],
+      "cli": [
+        "backup-cleanup",
+        "backup-list",
+        "backup-restore"
+      ]
+    },
+    "saves": {
+      "api": [
+        "GET /api/saves",
+        "GET /api/saves/{save_name}",
+        "POST /api/saves/analyze",
+        "POST /api/saves/{save_name}/download-missing"
+      ],
+      "cli": []
+    },
+    "tags": {
+      "api": [
+        "DELETE /api/tags/{mod_folder}",
+        "DELETE /api/tags/{mod_folder}/{tag}",
+        "GET /api/tags",
+        "GET /api/tags/by-tag/{tag}",
+        "GET /api/tags/{mod_folder}",
+        "POST /api/tags/{mod_folder}"
+      ],
+      "cli": []
+    },
+    "history": {
+      "api": [
+        "GET /api/history",
+        "GET /api/history/stats",
+        "POST /api/history/clear"
+      ],
+      "cli": []
+    },
+    "mod-settings": {
+      "api": [
+        "GET /api/mod-settings",
+        "GET /api/mod-settings/backups",
+        "GET /api/mod-settings/{filename}",
+        "POST /api/mod-settings/backup-all",
+        "POST /api/mod-settings/{filename}/restore",
+        "PUT /api/mod-settings/{filename}"
+      ],
+      "cli": []
+    },
+    "config": {
+      "api": [
+        "DELETE /api/config/instances/{instance_id}",
+        "GET /api/config",
+        "POST /api/config",
+        "POST /api/config/instances",
+        "POST /api/config/instances/{instance_id}/activate"
+      ],
+      "cli": [
+        "config",
+        "setup"
+      ]
+    },
+    "transfer": {
+      "api": [
+        "POST /api/transfer/export",
+        "POST /api/transfer/import"
+      ],
+      "cli": []
+    },
+    "undo": {
+      "api": [
+        "GET /api/undo",
+        "POST /api/undo"
+      ],
+      "cli": []
+    },
+    "locale": {
+      "api": [
+        "GET /api/locale",
+        "POST /api/locale"
+      ],
+      "cli": []
+    },
+    "onboarding": {
+      "api": [
+        "GET /api/onboarding/check",
+        "GET /api/steamcmd/check"
+      ],
+      "cli": []
+    },
+    "metrics": {
+      "api": [
+        "GET /metrics"
+      ],
+      "cli": []
+    }
+  },
+  "schemas": {
+    "ActiveModsRequest": [
+      "disable",
+      "enable",
+      "sort"
+    ],
+    "BackupCleanupRequest": [
+      "keep"
+    ],
+    "BackupCleanupResponse": [
+      "deleted",
+      "ok"
+    ],
+    "BackupDeleteResponse": [
+      "ok"
+    ],
+    "BackupItem": [
+      "filename",
+      "folder_name",
+      "size_mb",
+      "timestamp",
+      "workshop_id"
+    ],
+    "BackupListResponse": [
+      "backup_dir",
+      "backups"
+    ],
+    "BackupRestoreRequest": [
+      "filename"
+    ],
+    "BackupRestoreResponse": [
+      "msg",
+      "ok",
+      "restored_folder"
+    ],
+    "Body_api_import_api_transfer_import_post": [
+      "file"
+    ],
+    "Body_api_upload_and_analyze_api_saves_analyze_post": [
+      "file"
+    ],
+    "Body_import_file_api_import_file_post": [
+      "file"
+    ],
+    "Body_import_local_mod_api_mods_import_local_post": [
+      "file"
+    ],
+    "Body_import_sort_api_api_import_sort_post": [
+      "file"
+    ],
+    "Body_rimsort_compare_file_api_rimsort_compare_file_post": [
+      "file"
+    ],
+    "CollectionImportRequest": [
+      "collection_id",
+      "force"
+    ],
+    "ConfigResponse": [
+      "active_instance",
+      "backup_dir",
+      "has_steam_api_key",
+      "instances",
+      "mods_dir",
+      "mods_dir_exists",
+      "rimworld_dir",
+      "steamcmd_exists",
+      "steamcmd_path"
+    ],
+    "ConfigUpdateRequest": [
+      "backup_dir",
+      "mods_dir",
+      "rimworld_dir",
+      "steam_api_key",
+      "steamcmd_path"
+    ],
+    "DashboardHealth": [
+      "abandoned",
+      "removed",
+      "stale",
+      "stale_data"
+    ],
+    "DashboardResponse": [
+      "disk_usage_mb",
+      "health",
+      "mods_count",
+      "recent_activity",
+      "size_pending",
+      "updates_pending"
+    ],
+    "DownloadRequest": [
+      "force",
+      "ids"
+    ],
+    "DownloadStatsResponse": [
+      "failed",
+      "success",
+      "total"
+    ],
+    "FolderTagsResponse": [
+      "folder",
+      "tags"
+    ],
+    "FoldersRequest": [
+      "folders"
+    ],
+    "HTTPValidationError": [
+      "detail"
+    ],
+    "HistoryItem": [
+      "created_at",
+      "id",
+      "instance_id",
+      "mod_name",
+      "msg",
+      "package_id",
+      "status",
+      "workshop_id"
+    ],
+    "HistoryResponse": [
+      "items"
+    ],
+    "InstanceCreateRequest": [
+      "backup_dir",
+      "config_dir",
+      "id",
+      "mods_dir",
+      "name",
+      "rimworld_dir",
+      "steamcmd_path"
+    ],
+    "InstanceInfo": [
+      "backup_dir",
+      "config_dir",
+      "id",
+      "mods_dir",
+      "name",
+      "rimworld_dir",
+      "steamcmd_path"
+    ],
+    "LoadOrderIssue": [
+      "message",
+      "severity"
+    ],
+    "LoadOrderResponse": [
+      "issues",
+      "load_order",
+      "ok",
+      "steam_db",
+      "total_mods"
+    ],
+    "LoadOrderSteamDb": [
+      "game_versions",
+      "matched",
+      "unsupported"
+    ],
+    "LocaleRequest": [
+      "locale"
+    ],
+    "MissingModDetail": [
+      "package_id",
+      "resolved",
+      "workshop_id"
+    ],
+    "ModIdsRequest": [
+      "force",
+      "ids"
+    ],
+    "ModListItem": [
+      "active",
+      "folder",
+      "name",
+      "package_id",
+      "size_mb",
+      "size_pending",
+      "tags",
+      "workshop_id"
+    ],
+    "ModSearchItem": [
+      "author",
+      "description",
+      "id",
+      "installed",
+      "preview_url",
+      "rating",
+      "subscribers",
+      "title"
+    ],
+    "ModSettingBackup": [
+      "filename",
+      "mtime",
+      "size",
+      "source"
+    ],
+    "ModSettingBackupAllResponse": [
+      "backup_dir",
+      "backups",
+      "count",
+      "ok"
+    ],
+    "ModSettingBackupListResponse": [
+      "backup_dir",
+      "backups"
+    ],
+    "ModSettingBackupRow": [
+      "backup",
+      "filename",
+      "size"
+    ],
+    "ModSettingContentResponse": [
+      "filename",
+      "game_running",
+      "mtime",
+      "root_tag",
+      "size",
+      "well_formed",
+      "xml"
+    ],
+    "ModSettingFile": [
+      "associated",
+      "filename",
+      "mtime",
+      "name",
+      "package_id",
+      "size",
+      "workshop_id"
+    ],
+    "ModSettingRestoreRequest": [
+      "ack_game_closed",
+      "backup"
+    ],
+    "ModSettingRestoreResponse": [
+      "backup",
+      "filename",
+      "game_running",
+      "ok",
+      "restored_from",
+      "size",
+      "warning"
+    ],
+    "ModSettingWriteRequest": [
+      "ack_game_closed",
+      "xml"
+    ],
+    "ModSettingWriteResponse": [
+      "backup",
+      "filename",
+      "game_running",
+      "ok",
+      "size",
+      "warning"
+    ],
+    "ModSettingsListResponse": [
+      "config_dir",
+      "files"
+    ],
+    "ModsConfigRequest": [
+      "xml"
+    ],
+    "OkResponse": [
+      "ok"
+    ],
+    "ProfileItem": [
+      "mod_count",
+      "name",
+      "saved_at",
+      "size_kb"
+    ],
+    "ProfileListResponse": [
+      "modsconfig_path",
+      "profiles"
+    ],
+    "ProfileSaveRequest": [
+      "name"
+    ],
+    "ProfileSaveResponse": [
+      "mod_count",
+      "msg",
+      "ok"
+    ],
+    "QueueItemState": [
+      "downloaded",
+      "error_detail",
+      "error_kind",
+      "id",
+      "instance_id",
+      "msg",
+      "name",
+      "progress",
+      "speed_bps",
+      "status",
+      "total"
+    ],
+    "QueueStartRequest": [
+      "force"
+    ],
+    "QueueStateResponse": [
+      "items",
+      "paused"
+    ],
+    "RimsortApplyResponse": [
+      "backup",
+      "cycles",
+      "msg",
+      "ok",
+      "sorted"
+    ],
+    "RimsortCompareResponse": [
+      "extra",
+      "extra_count",
+      "installed",
+      "installed_count",
+      "load_order",
+      "missing",
+      "missing_count",
+      "missing_details",
+      "total_in_config"
+    ],
+    "RimsortGenerateResponse": [
+      "modsconfig_xml"
+    ],
+    "RimsortSortRequest": [
+      "active_ids"
+    ],
+    "RimsortSortResponse": [
+      "cycles",
+      "rimworld_version",
+      "sorted",
+      "unresolved",
+      "violations"
+    ],
+    "SaveAnalyzeResponse": [
+      "filename",
+      "mod_count",
+      "mods"
+    ],
+    "SaveDetailResponse": [
+      "completeness",
+      "file",
+      "game_version",
+      "loadable",
+      "missing_mods",
+      "name",
+      "required_mods",
+      "total_mods",
+      "unused_by_save"
+    ],
+    "SaveListResponse": [
+      "saves"
+    ],
+    "SaveSummary": [
+      "completeness",
+      "game_version",
+      "loadable",
+      "missing_count",
+      "name",
+      "total_mods"
+    ],
+    "SearchResponse": [
+      "results"
+    ],
+    "SortViolation": [
+      "kind",
+      "reason"
+    ],
+    "SteamDbRefreshResponse": [
+      "cached",
+      "entries",
+      "max_bytes",
+      "ok",
+      "size",
+      "stale",
+      "ttl_seconds",
+      "updated_at",
+      "valid",
+      "version"
+    ],
+    "SteamDbStatusResponse": [
+      "cached",
+      "enabled",
+      "entries",
+      "max_bytes",
+      "size",
+      "stale",
+      "ttl_seconds",
+      "updated_at",
+      "valid",
+      "version"
+    ],
+    "TagCount": [
+      "count",
+      "tag"
+    ],
+    "TagFoldersResponse": [
+      "folders",
+      "tag"
+    ],
+    "TagListResponse": [
+      "tags"
+    ],
+    "TagMutationResponse": [
+      "folder",
+      "ok",
+      "tag"
+    ],
+    "TagRemoveAllResponse": [
+      "ok",
+      "removed"
+    ],
+    "TagRequest": [
+      "tag"
+    ],
+    "TransferExportRequest": [
+      "include_backups",
+      "include_secrets"
+    ],
+    "ValidationError": [
+      "ctx",
+      "input",
+      "loc",
+      "msg",
+      "type"
+    ],
+    "ErrorResponse": [
+      "detail",
+      "error"
+    ]
+  },
+  "checks": [
+    "chain.api_readonly",
+    "chain.backup_restore",
+    "chain.download_pipeline",
+    "chain.instances",
+    "chain.mod_settings_roundtrip",
+    "chain.mods_list_perf",
+    "chain.modsconfig_edit",
+    "chain.profile_roundtrip",
+    "chain.queue_state",
+    "chain.sort_order",
+    "chain.tag_crud",
+    "chain.undo_restore",
+    "chain.update_contract",
+    "cli.commands",
+    "contracts.frontend",
+    "contracts.generated",
+    "features.api",
+    "features.coverage",
+    "frontend.panels",
+    "modules.import",
+    "routes.mounted",
+    "sandbox.real_paths",
+    "storage.migrations"
+  ]
+}
