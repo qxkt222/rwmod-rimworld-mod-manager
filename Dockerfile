@@ -76,6 +76,9 @@ VOLUME ["/app/steamcmd", "/app/mods", "/app/data"]
 USER rwmod
 
 
+# The container listens on 8000 internally (the image has no CLI port to avoid
+# colliding with anything inside the container). docker-compose maps the host's
+# 8001 — the CLI default — to this port, so users hit http://localhost:8001.
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \

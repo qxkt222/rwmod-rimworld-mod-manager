@@ -17,6 +17,7 @@ import os
 import sqlite3
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 __all__ = [
@@ -28,6 +29,9 @@ __all__ = [
     "get_download_history",
     "get_download_stats",
     "clear_history",
+    "events_append",
+    "events_list",
+    "events_clear",
     "cache_mod",
     "get_cached_mod",
     "find_local_mods_by_workshop_id",
@@ -42,7 +46,7 @@ DB_PATH = Path.home() / ".rwmod.db"
 _log = logging.getLogger(__name__)
 
 # Current schema version. Bump when adding a new migration to _MIGRATIONS.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # Versions whose migration must be preceded by a best-effort copy of the live
 # DB (``<db>.bak_v<version>``). Each is a table-rebuild step: a bug in the
@@ -171,6 +175,22 @@ _MIGRATIONS: list[tuple[int, str]] = [
         LEFT JOIN download_queue q ON q.workshop_id = f.workshop_id;
         DROP TABLE download_queue_flags;
         ALTER TABLE download_queue_flags_v4 RENAME TO download_queue_flags;
+        """,
+    ),
+    (
+        5,
+        """
+        -- v5 (0.9.0): persisted console events. New table only — nothing is
+        -- rebuilt, so this version is not in _BACKUP_BEFORE_VERSIONS.
+        CREATE TABLE IF NOT EXISTS events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          ts TEXT NOT NULL,
+          level TEXT NOT NULL,
+          category TEXT NOT NULL,
+          message TEXT NOT NULL,
+          detail TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts DESC, id DESC);
         """,
     ),
 ]
@@ -772,3 +792,48 @@ def queue_clear_done(instance_id: str | None = None) -> None:
         " )"
     )
     db.commit()
+
+
+# ── console events (schema v5) ─────────────────────────────────────
+
+
+def events_append(level: str, category: str, message: str, detail: str = "") -> dict:
+    """Insert one console event and trim the table to the newest 2000 rows.
+
+    Returns the inserted row (id/ts included) exactly as stored.
+    """
+    db = get_conn()
+    ts = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    cur = db.execute(
+        "INSERT INTO events (ts, level, category, message, detail) VALUES (?,?,?,?,?)",
+        (ts, level, category, message, detail),
+    )
+    # Retention: keep only the newest 2000 rows on every insert.
+    db.execute(
+        "DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 2000)"
+    )
+    db.commit()
+    row = db.execute("SELECT * FROM events WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return dict(row) if row else {}
+
+
+def events_list(limit: int = 200, before_id: int | None = None) -> list[dict]:
+    """Return events newest-first, optionally paging to ids below ``before_id``."""
+    db = get_conn()
+    query = "SELECT * FROM events"
+    params: list[object] = []
+    if before_id is not None:
+        query += " WHERE id < ?"
+        params.append(before_id)
+    query += " ORDER BY id DESC LIMIT ?"
+    params.append(limit)
+    rows = db.execute(query, params).fetchall()
+    return [dict(r) for r in rows]
+
+
+def events_clear() -> int:
+    """Delete every event and return the number of rows removed."""
+    db = get_conn()
+    cur = db.execute("DELETE FROM events")
+    db.commit()
+    return cur.rowcount

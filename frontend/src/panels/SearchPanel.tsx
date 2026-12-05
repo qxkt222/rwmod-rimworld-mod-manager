@@ -14,6 +14,9 @@
 import { useCallback, useState } from "react";
 
 import { request, toMessage } from "../api/client";
+import { EmptyState } from "../components/EmptyState";
+import { ErrorState } from "../components/ErrorState";
+import { LoadingState } from "../components/LoadingState";
 import { useQueueStore } from "../store/queue";
 import { notify } from "../store/ui";
 
@@ -67,82 +70,79 @@ export function SearchPanel() {
 
   return (
     <>
-      <div className="card">
-        <div className="card-header">🔍 搜索 Steam Workshop</div>
-        <div className="form-row">
-          <input
-            type="text"
-            data-testid="field-search-query"
-            placeholder="搜索 RimWorld Mod..."
-            aria-label="搜索关键词"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void submit();
-            }}
-          />
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="action-search"
-            disabled={status === "searching"}
-            onClick={() => void submit()}
-          >
-            {status === "searching" ? "搜索中..." : "搜索"}
-          </button>
-        </div>
+      <header className="panel__head">
+        <h2 className="panel__title">
+          搜索 Workshop
+          <span className="panel__subtitle">输入关键词查找 RimWorld Mod</span>
+        </h2>
+      </header>
+
+      <div className="toolbar">
+        <input
+          type="text"
+          className="input pa-search-input"
+          data-testid="field-search-query"
+          placeholder="搜索 RimWorld Mod..."
+          aria-label="搜索关键词"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") void submit();
+          }}
+        />
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-testid="action-search"
+          disabled={status === "searching"}
+          onClick={() => void submit()}
+        >
+          {status === "searching" ? "搜索中..." : "搜索"}
+        </button>
       </div>
 
-      <div className="card" style={{ flex: 1, overflowY: "auto" }}>
-        <div data-testid="list-search-results">
-          {status === "searching" ? (
-            <span className="muted">搜索中...</span>
-          ) : status === "error" ? (
-            <span className="search-error" data-testid="status-search-error" role="alert">
-              搜索失败: {error ?? ""}
-            </span>
-          ) : status === "idle" ? (
-            <span className="muted">输入关键词搜索</span>
-          ) : results.length === 0 ? (
-            <span className="muted" data-testid="status-search-empty">
-              无结果
-            </span>
-          ) : (
-            results.map((hit) => (
-              <div className="search-hit" key={hit.id} data-testid={`item-search-${hit.id}`}>
-                <div className="search-hit-header">
+      <div className="list pa-panel-fill" data-testid="list-search-results">
+        {status === "searching" ? (
+          <LoadingState message="搜索中..." testid="status-search-loading" />
+        ) : status === "error" ? (
+          <ErrorState message={`搜索失败: ${error ?? ""}`} testid="status-search-error" />
+        ) : status === "idle" ? (
+          <EmptyState icon="🔍" title="输入关键词搜索" testid="status-search-idle" />
+        ) : results.length === 0 ? (
+          <EmptyState icon="🔍" title="无结果" testid="status-search-empty" />
+        ) : (
+          results.map((hit) => (
+            <div className="list-row pa-search-hit" key={hit.id} data-testid={`item-search-${hit.id}`}>
+              <div className="pa-search-hit__main">
+                <div className="pa-search-hit__titleline">
                   <span
-                    className="search-hit-title"
+                    className="pa-search-hit__title"
                     data-testid={`status-search-hit-title-${hit.id}`}
                   >
                     {hit.title}
                   </span>
-                  {hit.installed ? (
-                    <span style={{ color: "var(--green)", fontSize: 11, fontWeight: 600 }}>
-                      ✓ 已安装
-                    </span>
-                  ) : null}
-                  <span className="search-hit-author">by {hit.author}</span>
-                  {hit.rating ? <span className="search-hit-rating">⭐ {hit.rating}</span> : null}
-                  {hit.subscribers ? (
-                    <span className="search-hit-subs">{hit.subscribers} 订阅</span>
-                  ) : null}
+                  {hit.installed ? <span className="badge badge--success">✓ 已安装</span> : null}
+                  <span className="pa-search-hit__author muted">by {hit.author}</span>
                 </div>
-                {hit.description ? <div className="search-hit-desc">{hit.description}</div> : null}
-                <div style={{ marginTop: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    data-testid={`action-add-queue-${hit.id}`}
-                    onClick={() => void addToQueue(hit.id)}
-                  >
-                    + 加入队列
-                  </button>
-                </div>
+                {hit.description ? (
+                  <div className="pa-search-hit__desc muted">{hit.description}</div>
+                ) : null}
               </div>
-            ))
-          )}
-        </div>
+              <div className="pa-search-hit__meta">
+                {hit.rating ? <span>⭐ {hit.rating}</span> : null}
+                {hit.subscribers ? <span>{hit.subscribers} 订阅</span> : null}
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  data-testid={`action-add-queue-${hit.id}`}
+                  onClick={() => void addToQueue(hit.id)}
+                >
+                  + 加入队列
+                </button>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </>
   );

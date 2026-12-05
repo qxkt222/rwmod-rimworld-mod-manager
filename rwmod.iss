@@ -1,6 +1,6 @@
 ﻿[Setup]
 AppName=rwmod
-AppVersion=0.8.1
+AppVersion=0.9.0
 
 AppPublisher=qxkt222
 DefaultDirName={commonpf}\rwmod

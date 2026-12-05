@@ -96,3 +96,42 @@ export interface ModCompatibility {
 
 /** `GET /api/queue` is typed; the WS payload carries the same item shape. */
 export type QueueItems = QueueItem[];
+
+// ── event console ────────────────────────────────────────────────
+
+export type EventLevel = "info" | "success" | "warn" | "error";
+
+export type EventCategory =
+  | "notify"
+  | "queue"
+  | "update"
+  | "download"
+  | "connection"
+  | "history"
+  | "system";
+
+/** One row of the bottom event console (`GET /api/events`). */
+export interface AppEvent {
+  id: number;
+  /** ISO 8601 timestamp. */
+  ts: string;
+  level: EventLevel;
+  category: EventCategory;
+  message: string;
+  detail?: string;
+}
+
+export interface EventsResponse {
+  items?: AppEvent[];
+  total?: number;
+}
+
+export interface EventCreateResponse {
+  ok?: boolean;
+  item?: AppEvent;
+}
+
+export interface EventClearResponse {
+  ok?: boolean;
+  deleted?: number;
+}

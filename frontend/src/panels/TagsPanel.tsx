@@ -18,15 +18,6 @@ import { useRefreshOn } from "../store/bus";
 import { useTagsStore } from "../store/tags";
 import { notify } from "../store/ui";
 
-const rowStyle = {
-  display: "flex",
-  alignItems: "center",
-  gap: 10,
-  padding: "6px 8px",
-  cursor: "pointer",
-  borderRadius: "var(--radius-sm)",
-} as const;
-
 export function TagsPanel() {
   const tags = useTagsStore((state) => state.tags);
   const detail = useTagsStore((state) => state.detail);
@@ -117,153 +108,145 @@ export function TagsPanel() {
 
   return (
     <>
-      <div className="card" style={{ flex: 1, overflowY: "auto" }}>
-        <div className="card-header">🏷 Mod 标签</div>
-        <div data-testid="list-tags" style={{ fontSize: 12 }}>
-          {status === "loading" && tags.length === 0 ? (
-            <LoadingState message="加载中..." testid="status-tags-loading" />
-          ) : status === "error" && tags.length === 0 ? (
-            <ErrorState
-              message={`Error: ${error ?? "加载失败"}`}
-              onRetry={refresh}
-              testid="status-tags-error"
-            />
-          ) : tags.length === 0 ? (
-            <EmptyState title="No tags yet" testid="status-tags-empty" />
-          ) : (
-            tags.map((entry) => {
-              const selected = detail?.tag === entry.tag;
-              return (
-                <div
-                  key={entry.tag}
-                  data-testid={`item-tag-${entry.tag}`}
-                  data-selected={selected ? "true" : "false"}
-                  role="button"
-                  tabIndex={0}
-                  style={{
-                    ...rowStyle,
-                    background: selected ? "var(--gray)" : undefined,
-                  }}
-                  onClick={() => void selectTag(entry.tag)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      void selectTag(entry.tag);
-                    }
-                  }}
-                >
-                  <span>#{entry.tag}</span>
-                  <span style={{ color: "var(--gray-text)" }}>{entry.count ?? 0} mods</span>
-                </div>
-              );
-            })
-          )}
+      <header className="panel__head">
+        <div className="panel__title">
+          Mod 标签
+          <span className="panel__subtitle">{tags.length} 个</span>
         </div>
+      </header>
+
+      <div className="toolbar toolbar--fields">
+        <label className="field">
+          <span className="field__label">Mod 文件夹</span>
+          <input
+            data-testid="field-tag-folder"
+            type="text"
+            placeholder="例如：CoolModFolder"
+            value={folder}
+            onChange={(event) => setFolder(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span className="field__label">标签名</span>
+          <input
+            data-testid="field-tag-name"
+            type="text"
+            placeholder="例如：combat"
+            value={newTag}
+            onChange={(event) => setNewTag(event.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          data-testid="action-tag-add"
+          disabled={mutating}
+          onClick={() => void onCreate()}
+        >
+          添加标签
+        </button>
       </div>
 
-      <div className="card">
-        <div className="card-header">标签详情</div>
-        <div data-testid="status-tags-detail" style={{ fontSize: 12 }}>
+      <div className="list" data-testid="list-tags">
+        {status === "loading" && tags.length === 0 ? (
+          <LoadingState message="加载中..." testid="status-tags-loading" />
+        ) : status === "error" && tags.length === 0 ? (
+          <ErrorState
+            message={`Error: ${error ?? "加载失败"}`}
+            onRetry={refresh}
+            testid="status-tags-error"
+          />
+        ) : tags.length === 0 ? (
+          <EmptyState title="No tags yet" testid="status-tags-empty" />
+        ) : (
+          tags.map((entry) => {
+            const selected = detail?.tag === entry.tag;
+            return (
+              <div
+                key={entry.tag}
+                className="list-row tag-row"
+                data-testid={`item-tag-${entry.tag}`}
+                data-selected={selected ? "true" : "false"}
+                data-active={selected ? "1" : "0"}
+                role="button"
+                tabIndex={0}
+                onClick={() => void selectTag(entry.tag)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    void selectTag(entry.tag);
+                  }
+                }}
+              >
+                <span className="list-row__main tag-row__name">#{entry.tag}</span>
+                <span className="list-row__meta">{entry.count ?? 0} mods</span>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <section className="pane">
+        <div className="section-head">
+          <span className="section-title">标签详情</span>
+          <div className="row-actions">
+            <input
+              className="input input--sm"
+              data-testid="field-tag-rename"
+              type="text"
+              placeholder="新的标签名"
+              aria-label="重命名当前标签"
+              value={renameTo}
+              disabled={!detail}
+              onChange={(event) => setRenameTo(event.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-testid="action-tag-rename"
+              disabled={!detail || mutating}
+              onClick={() => void onRename()}
+            >
+              重命名
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              data-testid="action-tag-delete"
+              disabled={!detail || mutating}
+              onClick={() => setDeleteOpen(true)}
+            >
+              删除标签
+            </button>
+          </div>
+        </div>
+
+        <div className="pane__result" data-testid="status-tags-detail">
           {detailStatus === "loading" ? (
             <LoadingState message="加载中..." testid="status-tag-detail-loading" />
           ) : detail ? (
             <>
-              <h4 style={{ marginBottom: 6 }}>#{detail.tag}</h4>
+              <div className="detail-head">
+                <span className="detail-head__name">#{detail.tag}</span>
+                <span className="badge badge--info">{detail.folders.length} mods</span>
+              </div>
               {detail.folders.length === 0 ? (
-                <div style={{ color: "var(--gray-text)" }}>None</div>
+                <div className="muted">None</div>
               ) : (
-                detail.folders.map((modFolder) => <div key={modFolder}>{modFolder}</div>)
+                <div className="list list--nested">
+                  {detail.folders.map((modFolder) => (
+                    <div className="list-row" key={modFolder}>
+                      <span className="mono list-row__main">{modFolder}</span>
+                    </div>
+                  ))}
+                </div>
               )}
             </>
           ) : (
-            <div style={{ color: "var(--gray-text)" }}>点击标签查看 Mod 列表</div>
+            <div className="muted">点击标签查看 Mod 列表</div>
           )}
         </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header">标签管理</div>
-
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <div className="form-group">
-            <label>
-              Mod 文件夹
-              <input
-                data-testid="field-tag-folder"
-                type="text"
-                placeholder="例如：CoolModFolder"
-                value={folder}
-                onChange={(event) => setFolder(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="form-group">
-            <label>
-              标签名
-              <input
-                data-testid="field-tag-name"
-                type="text"
-                placeholder="例如：combat"
-                value={newTag}
-                onChange={(event) => setNewTag(event.target.value)}
-              />
-            </label>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            data-testid="action-tag-add"
-            disabled={mutating}
-            onClick={() => void onCreate()}
-          >
-            ➕ 添加标签
-          </button>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            flexWrap: "wrap",
-            alignItems: "flex-end",
-            marginTop: 12,
-            paddingTop: 12,
-            borderTop: "1px solid var(--border)",
-          }}
-        >
-          <div className="form-group">
-            <label>
-              重命名当前标签
-              <input
-                data-testid="field-tag-rename"
-                type="text"
-                placeholder="新的标签名"
-                value={renameTo}
-                disabled={!detail}
-                onChange={(event) => setRenameTo(event.target.value)}
-              />
-            </label>
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            data-testid="action-tag-rename"
-            disabled={!detail || mutating}
-            onClick={() => void onRename()}
-          >
-            ✏️ 重命名
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger btn-sm"
-            data-testid="action-tag-delete"
-            disabled={!detail || mutating}
-            onClick={() => setDeleteOpen(true)}
-          >
-            🗑 删除标签
-          </button>
-        </div>
-      </div>
+      </section>
 
       <ConfirmDialog
         open={deleteOpen}

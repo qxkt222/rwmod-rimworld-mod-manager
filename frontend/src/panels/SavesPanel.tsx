@@ -16,14 +16,6 @@ import { useRefreshOn } from "../store/bus";
 import { useSavesStore } from "../store/saves";
 import { notify } from "../store/ui";
 
-const rowStyle = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8,
-  padding: "8px 4px",
-  borderBottom: "1px solid var(--border)",
-} as const;
-
 export function SavesPanel() {
   const saves = useSavesStore((state) => state.saves);
   const status = useSavesStore((state) => state.status);
@@ -60,26 +52,31 @@ export function SavesPanel() {
   };
 
   return (
-    <div className="card">
-      <div className="card-header" style={{ justifyContent: "space-between" }}>
-        <span>Saves 存档分析</span>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          data-testid="action-scan-saves"
-          disabled={status === "loading"}
-          onClick={rescan}
-        >
-          🔄 扫描
-        </button>
-      </div>
+    <>
+      <header className="panel__head">
+        <div className="panel__title">
+          Saves 存档分析
+          <span className="panel__subtitle">{saves.length} 个存档</span>
+        </div>
+        <div className="panel__actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            data-testid="action-scan-saves"
+            disabled={status === "loading"}
+            onClick={rescan}
+          >
+            扫描
+          </button>
+        </div>
+      </header>
 
-      <div style={{ fontSize: 12, color: "var(--gray-text)", marginBottom: 8 }}>
+      <p className="muted pane__hint">
         检测存档所需的 Mod 是否已安装；可上传 .rws 存档文件进行分析。
-      </div>
+      </p>
 
-      <label className="file-drop" data-testid="drop-saves-file">
-        <div>{analyzing ? "分析中..." : "上传 .rws 存档文件"}</div>
+      <label className="file-drop" data-testid="drop-saves-file" data-analyzing={analyzing}>
+        <span>{analyzing ? "分析中..." : "上传 .rws 存档文件"}</span>
         <input
           ref={inputRef}
           type="file"
@@ -89,7 +86,7 @@ export function SavesPanel() {
         />
       </label>
 
-      <div data-testid="list-saves" style={{ fontSize: 12, marginTop: 8 }}>
+      <div className="list" data-testid="list-saves">
         {status === "loading" && saves.length === 0 ? (
           <LoadingState message="Scanning..." testid="status-saves-loading" />
         ) : status === "error" && saves.length === 0 ? (
@@ -103,20 +100,20 @@ export function SavesPanel() {
         ) : (
           saves.map((save, index) => (
             <div
+              className="list-row"
               key={`${save.name}-${index}`}
               data-testid={`item-save-${index}`}
-              style={rowStyle}
             >
-              <strong>{save.name}</strong>
-              <span style={{ color: save.loadable ? "var(--green)" : "var(--orange)" }}>
+              <span className="list-row__main row-title">{save.name}</span>
+              <span className="list-row__meta">{save.total_mods ?? 0} mods</span>
+              <span className={`badge ${save.loadable ? "badge--success" : "badge--warn"}`}>
                 {save.loadable ? "Ready" : `Missing ${save.missing_count ?? 0} mods`}
               </span>
-              <small style={{ color: "var(--gray-text)" }}>{save.total_mods ?? 0} mods</small>
             </div>
           ))
         )}
       </div>
-    </div>
+    </>
   );
 }
 

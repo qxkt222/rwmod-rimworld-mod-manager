@@ -51,7 +51,7 @@ export function Topbar({ version, status }: TopbarProps) {
       </div>
 
       <h1 className="topbar__brand">
-        🔧 rwmod <span className="topbar__version">v{version}</span>
+        rwmod <span className="topbar__version">v{version}</span>
       </h1>
 
       <div className="topbar__actions">
@@ -61,16 +61,30 @@ export function Topbar({ version, status }: TopbarProps) {
           title={steamLabel}
           aria-label={steamLabel}
         >
-          {steamOnline === null ? "⚪" : steamOnline ? "🟢" : "🔴"}
+          <span
+            className="status-dot"
+            data-level={steamOnline === null ? "info" : steamOnline ? "success" : "error"}
+            aria-hidden="true"
+          />
         </span>
         <span
-          className={`topbar__indicator topbar__ws topbar__ws--${wsState}`}
+          className="topbar__indicator"
           data-testid="status-ws"
           data-state={wsState}
           title={wsLabel}
           aria-label={wsLabel}
         >
-          ●
+          <span
+            className="status-dot"
+            data-level={
+              wsState === "connected"
+                ? "success"
+                : wsState === "connecting"
+                  ? "warn"
+                  : "error"
+            }
+            aria-hidden="true"
+          />
         </span>
         <button
           type="button"
@@ -80,7 +94,7 @@ export function Topbar({ version, status }: TopbarProps) {
           aria-label="打开命令面板"
           onClick={togglePalette}
         >
-          ⚡
+          ⌘
         </button>
         <button
           type="button"
@@ -90,7 +104,7 @@ export function Topbar({ version, status }: TopbarProps) {
           aria-label="切换主题"
           onClick={toggleTheme}
         >
-          {theme === "dark" ? "☀️" : "🌙"}
+          {theme === "dark" ? "☀" : "☾"}
         </button>
         <button
           type="button"
@@ -100,7 +114,7 @@ export function Topbar({ version, status }: TopbarProps) {
           aria-label="刷新当前面板"
           onClick={refreshCurrentPanel}
         >
-          🔄
+          ↻
         </button>
       </div>
 

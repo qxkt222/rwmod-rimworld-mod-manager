@@ -39,15 +39,6 @@ function formatTimestamp(iso: string): string {
   }
 }
 
-const rowStyle = { display: "flex", gap: 10, alignItems: "center", padding: "6px 4px" } as const;
-const metaStyle = {
-  display: "flex",
-  gap: 10,
-  flexWrap: "wrap",
-  color: "var(--gray-text)",
-  fontSize: 11,
-} as const;
-
 export function BackupsPanel() {
   const backups = useBackupsStore((state) => state.backups);
   const backupDir = useBackupsStore((state) => state.backupDir);
@@ -137,165 +128,159 @@ export function BackupsPanel() {
 
   return (
     <>
-      <div className="card" style={{ flex: 1, overflowY: "auto" }}>
-        <div className="card-header" style={{ justifyContent: "space-between" }}>
-          <span>💾 Mod 备份</span>
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-            <input
-              type="number"
-              min={0}
-              data-testid="field-backup-keep"
-              aria-label="每个 Mod 保留的备份数量"
-              value={keepCount}
-              onChange={(event) => setKeepCount(event.target.value)}
-              style={{ width: 64, padding: "4px 6px", fontSize: 12 }}
-            />
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              data-testid="action-backup-refresh"
-              onClick={refresh}
-            >
-              🔄 刷新
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              data-testid="action-backup-cleanup"
-              onClick={() => void onCleanup()}
-            >
-              🧹 清理旧备份
-            </button>
-          </div>
+      <header className="panel__head">
+        <div className="panel__title">
+          Mod 备份
+          <span className="panel__subtitle">{groups.size} 个 Mod</span>
         </div>
+        <div className="panel__actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="action-backup-refresh"
+            onClick={refresh}
+          >
+            刷新
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="action-backup-cleanup"
+            onClick={() => void onCleanup()}
+          >
+            清理旧备份
+          </button>
+        </div>
+      </header>
 
-        <div
-          data-testid="status-backup-dir"
-          style={{ fontSize: 11, color: "var(--gray-text)", padding: "4px 0" }}
-        >
+      <div className="toolbar">
+        <label className="check-label">
+          每个 Mod 保留
+          <input
+            className="input input--narrow"
+            type="number"
+            min={0}
+            data-testid="field-backup-keep"
+            aria-label="每个 Mod 保留的备份数量"
+            value={keepCount}
+            onChange={(event) => setKeepCount(event.target.value)}
+          />
+          个
+        </label>
+        <span className="toolbar__spacer" />
+        <span className="muted" data-testid="status-backup-dir">
           {backups.length > 0 && backupDir ? `备份目录: ${backupDir}` : ""}
-        </div>
+        </span>
+      </div>
 
-        <div data-testid="list-backups" style={{ fontSize: 12 }}>
-          {status === "loading" && backups.length === 0 ? (
-            <LoadingState message="加载中..." testid="status-backups-loading" />
-          ) : status === "error" && backups.length === 0 ? (
-            <ErrorState
-              message={`加载失败: ${error ?? "未知错误"}`}
-              onRetry={refresh}
-              testid="status-backups-error"
-            />
-          ) : showEmpty ? (
-            <EmptyState
-              title="暂无备份。更新 Mod 时会自动创建备份。"
-              testid="status-backups-empty"
-            />
-          ) : (
-            Array.from(groups.entries()).map(([workshopId, versions]) => {
-              const latest = versions[0];
-              const isOpen = expanded.has(workshopId);
-              return (
-                <div key={workshopId}>
-                  <div
-                    className="mod-row"
-                    data-testid={`item-backup-${workshopId}`}
-                    style={rowStyle}
-                  >
-                    <div className="mod-icon" aria-hidden="true">
-                      💾
-                    </div>
-                    <div className="mod-info" style={{ minWidth: 0, flex: 1 }}>
-                      <div data-testid="status-backup-folder">{latest.folder_name}</div>
-                      <div className="mod-meta" style={metaStyle}>
-                        <span>ID: {workshopId}</span>
-                        <span>{versions.length} 个版本</span>
-                        <span>最新: {formatTimestamp(latest.timestamp)}</span>
-                        <span>{latest.size_mb} MB</span>
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        data-testid={`action-backup-restore-${workshopId}`}
-                        onClick={() =>
-                          setRestoreTarget({
-                            workshopId,
-                            label: latest.folder_name,
-                            filename: undefined,
-                          })
-                        }
-                      >
-                        ↩ 回滚
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        data-testid={`action-backup-versions-${workshopId}`}
-                        aria-expanded={isOpen}
-                        onClick={() => toggleVersions(workshopId)}
-                      >
-                        📋 {versions.length}版
-                      </button>
+      <div className="list" data-testid="list-backups">
+        {status === "loading" && backups.length === 0 ? (
+          <LoadingState message="加载中..." testid="status-backups-loading" />
+        ) : status === "error" && backups.length === 0 ? (
+          <ErrorState
+            message={`加载失败: ${error ?? "未知错误"}`}
+            onRetry={refresh}
+            testid="status-backups-error"
+          />
+        ) : showEmpty ? (
+          <EmptyState
+            title="暂无备份。更新 Mod 时会自动创建备份。"
+            testid="status-backups-empty"
+          />
+        ) : (
+          Array.from(groups.entries()).map(([workshopId, versions]) => {
+            const latest = versions[0];
+            const isOpen = expanded.has(workshopId);
+            return (
+              <div className="backup-group" key={workshopId}>
+                <div className="list-row" data-testid={`item-backup-${workshopId}`}>
+                  <time className="row-time">{formatTimestamp(latest.timestamp)}</time>
+                  <div className="list-row__main">
+                    <div className="row-title" data-testid="status-backup-folder">
+                      {latest.folder_name}
                     </div>
                   </div>
-
-                  <div
-                    className="backup-versions"
-                    data-testid={`list-backup-versions-${workshopId}`}
-                    style={{ display: isOpen ? undefined : "none", padding: "0 16px 12px" }}
-                  >
-                    {versions.map((version) => (
-                      <div
-                        key={version.filename}
-                        data-testid={`item-backup-version-${version.filename}`}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          padding: "4px 8px",
-                          fontSize: 11,
-                        }}
-                      >
-                        <span style={{ color: "var(--gray-text)" }}>
-                          {formatTimestamp(version.timestamp)}
-                        </span>
-                        <span>{version.size_mb} MB</span>
-                        <span style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            data-restore-id={version.filename}
-                            data-testid={`action-backup-restore-version-${version.filename}`}
-                            aria-label={`恢复版本 ${version.filename}`}
-                            onClick={() =>
-                              setRestoreTarget({
-                                workshopId,
-                                filename: version.filename,
-                                label: version.filename,
-                              })
-                            }
-                          >
-                            ↩
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            data-testid={`action-backup-delete-${version.filename}`}
-                            aria-label={`删除备份 ${version.filename}`}
-                            onClick={() => setDeleteTarget(version.filename)}
-                          >
-                            ✕
-                          </button>
-                        </span>
-                      </div>
-                    ))}
+                  <div className="list-row__meta row-meta">
+                    <span>ID: {workshopId}</span>
+                    <span>{versions.length} 个版本</span>
+                    <span>{latest.size_mb} MB</span>
+                  </div>
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      data-testid={`action-backup-restore-${workshopId}`}
+                      onClick={() =>
+                        setRestoreTarget({
+                          workshopId,
+                          label: latest.folder_name,
+                          filename: undefined,
+                        })
+                      }
+                    >
+                      回滚
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      data-testid={`action-backup-versions-${workshopId}`}
+                      aria-expanded={isOpen}
+                      onClick={() => toggleVersions(workshopId)}
+                    >
+                      {versions.length}版
+                    </button>
                   </div>
                 </div>
-              );
-            })
-          )}
-        </div>
+
+                <div
+                  className="backup-versions"
+                  data-open={isOpen ? "1" : "0"}
+                  data-testid={`list-backup-versions-${workshopId}`}
+                >
+                  {versions.map((version) => (
+                    <div
+                      className="backup-version"
+                      key={version.filename}
+                      data-testid={`item-backup-version-${version.filename}`}
+                    >
+                      <span className="muted mono">
+                        {formatTimestamp(version.timestamp)}
+                      </span>
+                      <span className="list-row__meta">{version.size_mb} MB</span>
+                      <span className="row-actions backup-version__actions">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          data-restore-id={version.filename}
+                          data-testid={`action-backup-restore-version-${version.filename}`}
+                          aria-label={`恢复版本 ${version.filename}`}
+                          onClick={() =>
+                            setRestoreTarget({
+                              workshopId,
+                              filename: version.filename,
+                              label: version.filename,
+                            })
+                          }
+                        >
+                          恢复
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          data-testid={`action-backup-delete-${version.filename}`}
+                          aria-label={`删除备份 ${version.filename}`}
+                          onClick={() => setDeleteTarget(version.filename)}
+                        >
+                          删除
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
       <ConfirmDialog

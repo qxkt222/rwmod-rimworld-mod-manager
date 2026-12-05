@@ -75,6 +75,8 @@ FEATURES: tuple[Feature, ...] = (
         api=("POST /api/import/file", "POST /api/import/sort"),
         cli=("import-sort",),
         panel="import",
+        chain="import_analysis",
+        note="本地 ModsConfig/Modlist 解析（下载走 SteamCMD，不在链路内）",
     ),
     Feature(
         name="queue",
@@ -102,12 +104,14 @@ FEATURES: tuple[Feature, ...] = (
         ),
         panel="queue",
         chain="update_contract",
+        extra_chains=("auto_update_state",),
     ),
     Feature(
         name="auto-check",
         group="获取",
         api=("POST /api/auto-check/clear", "GET /api/auto-check/result"),
         panel="queue",
+        chain="auto_update_state",
     ),
     Feature(
         name="mods",
@@ -128,7 +132,7 @@ FEATURES: tuple[Feature, ...] = (
         cli=("list",),
         panel="mods",
         chain="modsconfig_edit",
-        extra_chains=("mods_list_perf",),
+        extra_chains=("mods_list_perf", "mods_health"),
     ),
     Feature(
         name="rimsort",
@@ -152,6 +156,7 @@ FEATURES: tuple[Feature, ...] = (
         group="整理",
         api=("GET /api/compat/check",),
         panel="rimsort",
+        chain="compat_check",
     ),
     Feature(
         name="profiles",
@@ -189,6 +194,7 @@ FEATURES: tuple[Feature, ...] = (
             "POST /api/saves/{save_name}/download-missing",
         ),
         panel="saves",
+        chain="saves_analyze",
     ),
     Feature(
         name="tags",
@@ -209,6 +215,7 @@ FEATURES: tuple[Feature, ...] = (
         group="数据",
         api=("GET /api/history", "GET /api/history/stats", "POST /api/history/clear"),
         panel="history",
+        chain="history_roundtrip",
     ),
     Feature(
         name="mod-settings",
@@ -243,6 +250,7 @@ FEATURES: tuple[Feature, ...] = (
         group="系统",
         api=("POST /api/transfer/export", "POST /api/transfer/import"),
         panel="backups",
+        chain="transfer_roundtrip",
     ),
     Feature(
         name="undo",
@@ -255,17 +263,28 @@ FEATURES: tuple[Feature, ...] = (
         group="系统",
         api=("GET /api/locale", "POST /api/locale"),
         panel="config",
+        chain="locale_roundtrip",
     ),
     Feature(
         name="onboarding",
         group="系统",
         api=("GET /api/onboarding/check", "GET /api/steamcmd/check"),
         panel="config",
+        chain="onboarding_check",
     ),
     Feature(
         name="metrics",
         group="系统",
         api=("GET /metrics",),
+        chain="metrics_scrape",
+    ),
+    Feature(
+        name="events",
+        group="系统",
+        api=("GET /api/events", "POST /api/events", "POST /api/events/clear"),
+        panel=None,
+        chain="events_persist",
+        note="通知/事件日志，保留最近 2000 条",
     ),
 )
 

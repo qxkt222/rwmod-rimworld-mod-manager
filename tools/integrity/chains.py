@@ -11,6 +11,7 @@ All paths are inside the throwaway sandbox HOME (see ``sandbox.py``).
 
 from __future__ import annotations
 
+import asyncio
 import shutil
 import time
 from collections.abc import Callable
@@ -716,6 +717,447 @@ def chain_mods_list_perf(work: Path) -> str:
     )
 
 
+def chain_events_persist(work: Path) -> str:
+    """事件日志：追加 → 倒序分页 → before_id 翻页 → 2000 条裁剪 → 清空。"""
+    from rwmod.database import events_append, events_clear, events_list, init_db
+
+    init_db()
+    events_clear()
+
+    first = events_append("info", "system", "first")
+    second = events_append("warn", "queue", "second", detail="detail-2")
+    _require(isinstance(first, dict) and isinstance(second, dict), "events_append 未返回行字典")
+    _require(second["id"] > first["id"], "events_append 的 id 没有递增")
+    _require(first["level"] == "info", f"level 没有原样保存: {first['level']}")
+    _require(second["detail"] == "detail-2", f"detail 没有原样保存: {second['detail']}")
+
+    newest_page = events_list(limit=1)
+    _require(
+        len(newest_page) == 1 and newest_page[0]["id"] == second["id"],
+        "events_list 不是 id 倒序",
+    )
+    older = events_list(limit=10, before_id=second["id"])
+    _require(
+        [row["id"] for row in older] == [first["id"]],
+        f"before_id 翻页异常: {[row['id'] for row in older]}",
+    )
+
+    # 2 条真实事件 + 2003 条批量 = 2005 次插入；只保留最新 2000 条。
+    for index in range(2003):
+        events_append("info", "system", f"bulk-{index}")
+    kept = events_list(limit=5000)
+    _require(len(kept) == 2000, f"保留裁剪异常：剩 {len(kept)} 条，期望 2000")
+    _require(kept[0]["message"] == "bulk-2002", f"保留的不是最新事件: {kept[0]['message']}")
+    _require(all(row["message"] != "first" for row in kept), "最旧事件没有被裁掉")
+    ids = [row["id"] for row in kept]
+    _require(ids == sorted(ids, reverse=True), "裁剪后 events_list 顺序不是 id 倒序")
+
+    deleted = events_clear()
+    _require(deleted == 2000, f"events_clear 返回 {deleted}，期望 2000")
+    _require(events_list(limit=10) == [], "清空后仍能读到事件")
+    _require(events_clear() == 0, "空表再次清空应返回 0")
+    return "追加/倒序/before_id 翻页/2000 条裁剪/清空返回行数，全部正确"
+
+
+def chain_history_roundtrip(work: Path) -> str:
+    """下载历史：写入 → 倒序列表 → 状态筛选 → 统计 → 清空。"""
+    from rwmod.database import (
+        clear_history,
+        get_download_history,
+        get_download_stats,
+        init_db,
+        record_download,
+    )
+
+    init_db()
+    scope = "history-check"
+    clear_history(instance_id=scope)
+
+    first = record_download("111", "success", "Mod A", "a.one", instance_id=scope)
+    second = record_download("222", "failed", "Mod B", "b.two", msg="timeout", instance_id=scope)
+    _require(isinstance(first, int) and first > 0, f"record_download 未返回 rowid: {first}")
+    _require(second > first, "第二条历史记录的 rowid 没有递增")
+
+    rows = get_download_history(limit=10, instance_id=scope)
+    _require(
+        [row["workshop_id"] for row in rows] == ["222", "111"],
+        f"历史不是 newest-first: {[row['workshop_id'] for row in rows]}",
+    )
+    failed = get_download_history(status="failed", instance_id=scope)
+    _require([row["workshop_id"] for row in failed] == ["222"], "按状态筛选没有生效")
+
+    stats = get_download_stats(instance_id=scope)
+    _require(
+        stats == {"total": 2, "success": 1, "failed": 1},
+        f"下载统计异常: {stats}",
+    )
+
+    clear_history(instance_id=scope)
+    _require(
+        get_download_stats(instance_id=scope)["total"] == 0,
+        "clear_history 后统计没有归零",
+    )
+    _require(get_download_history(instance_id=scope) == [], "清空后仍能读到历史")
+    return "写入/倒序/状态筛选/统计/清空，全链路正确"
+
+
+def chain_saves_analyze(work: Path) -> str:
+    """存档分析：扫描 .rws → 提取 modIds/版本 → 计算缺失与可载入性。"""
+    from rwmod.save_parser import analyze_save, find_save_files, parse_save_mods
+
+    rimworld_dir = work / "RimWorld"
+    saves_dir = rimworld_dir / "Saves"
+    saves_dir.mkdir(parents=True)
+    save = saves_dir / "Colony1.rws"
+    save.write_text(
+        "<savegame>"
+        "<gameVersion>1.6.4</gameVersion>"
+        "<modIds><li>core</li><li>a.one</li><li>missing.mod</li></modIds>"
+        "</savegame>",
+        encoding="utf-8",
+    )
+
+    found = find_save_files(rimworld_dir)
+    _require(save in found, f"find_save_files 没有找到存档: {[str(p) for p in found]}")
+    _require(
+        parse_save_mods(save) == ["core", "a.one", "missing.mod"],
+        "parse_save_mods 没有按顺序提取 modIds",
+    )
+
+    partial = analyze_save(save, {"core", "a.one"})
+    _require(partial["game_version"] == "1.6.4", f"版本解析异常: {partial['game_version']}")
+    _require(partial["total_mods"] == 3, f"mod 总数异常: {partial['total_mods']}")
+    _require(partial["missing_mods"] == ["missing.mod"], f"缺失列表异常: {partial['missing_mods']}")
+    _require(partial["loadable"] is False, "有缺失 mod 却报告可载入")
+    _require(partial["completeness"] < 1.0, "有缺失 mod 时完整度不应为 1.0")
+
+    complete = analyze_save(save, {"core", "a.one", "missing.mod"})
+    _require(complete["missing_mods"] == [], "全部安装时仍报告缺失")
+    _require(complete["loadable"] is True, "全部安装却报告不可载入")
+    return "存档扫描/版本与 modIds 提取/缺失计算/可载入性判断，全部正确"
+
+
+def chain_compat_check(work: Path) -> str:
+    """兼容检测：真实 About.xml → 缺失依赖 + 声明冲突 + ok 翻转。"""
+    from rwmod.mod_conflicts import find_mod_conflicts
+
+    mods_dir = work / "Mods"
+
+    def write_mod(package_id: str, body: str = "") -> None:
+        about = mods_dir / package_id / "About"
+        about.mkdir(parents=True, exist_ok=True)
+        (about / "About.xml").write_text(
+            "<ModMetaData>"
+            f"<packageId>{package_id}</packageId>"
+            f"<name>{package_id}</name>"
+            f"{body}"
+            "</ModMetaData>",
+            encoding="utf-8",
+        )
+
+    write_mod(
+        "good.one",
+        "<modDependencies><li>missing.dep</li></modDependencies>"
+        "<incompatibleWith><li>bad.two</li></incompatibleWith>",
+    )
+    write_mod("bad.two")
+
+    broken = find_mod_conflicts(mods_dir)
+    _require(broken["ok"] is False, "存在缺失依赖与冲突时 ok 仍为 True")
+    _require(
+        any(
+            entry["mod"] == "good.one" and entry["missing"] == ["missing.dep"]
+            for entry in broken["missing_dependencies"]
+        ),
+        f"缺失依赖没有被报告: {broken['missing_dependencies']}",
+    )
+    pairs = {frozenset((conflict["a"], conflict["b"])) for conflict in broken["conflicts"]}
+    _require(frozenset(("good.one", "bad.two")) in pairs, f"冲突没有被报告: {pairs}")
+
+    clean_dir = work / "clean"
+    clean_about = clean_dir / "clean.one" / "About"
+    clean_about.mkdir(parents=True)
+    (clean_about / "About.xml").write_text(
+        "<ModMetaData><packageId>clean.one</packageId><name>Clean</name></ModMetaData>",
+        encoding="utf-8",
+    )
+    clean = find_mod_conflicts(clean_dir)
+    _require(
+        clean["ok"] is True and clean["missing_dependencies"] == [] and clean["conflicts"] == [],
+        f"干净安装被误报为冲突: {clean}",
+    )
+    return "缺失依赖/声明冲突均被检出，ok 与冲突声明一致；干净安装无假阳性"
+
+
+def chain_transfer_roundtrip(work: Path) -> str:
+    """一键迁移：导出 bundle → 删除现场 → 导入还原 profile/标签/备份。"""
+    from rwmod.database import init_db
+    from rwmod.profile import profiles_dir_for
+    from rwmod.tags import add_tag, get_tags, remove_tag
+    from rwmod.transfer import export_bundle, import_bundle
+
+    init_db()
+    _save_config(work)
+    cfg = _reload_config()
+
+    profile_name = "integrity-transfer.xml"
+    profile_path = profiles_dir_for(cfg.active_instance) / profile_name
+    profile_path.write_bytes(_modsconfig_bytes(["transfer.one"]))
+    folder = "555_TransferMod"
+    add_tag(folder, "migrate")
+    cfg.backup_dir.mkdir(parents=True, exist_ok=True)
+    backup_path = cfg.backup_dir / "555_TransferMod.zip"
+    backup_path.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
+
+    bundle = work / "out.rwmod"
+    exported = export_bundle(cfg, bundle, include_backups=True, include_secrets=False)
+    _require(exported.get("ok"), f"导出失败: {exported}")
+    _require(bundle.exists() and bundle.stat().st_size > 0, "bundle 文件没有生成")
+    _require(exported["profiles"] >= 1, f"导出 profile 数异常: {exported['profiles']}")
+    _require(exported["backups"] == 1, f"导出备份数异常: {exported['backups']}")
+    _require(exported["tags"] is True, "导出的 bundle 没有包含标签")
+
+    profile_path.unlink()
+    backup_path.unlink()
+    remove_tag(folder, "migrate")
+    _require(get_tags(folder) == [], "清理现场失败")
+
+    imported = import_bundle(cfg, bundle)
+    _require(imported.get("ok"), f"导入失败: {imported}")
+    _require(profile_path.exists(), "导入后 profile 文件没有还原")
+    _require(backup_path.exists(), "导入后备份文件没有还原")
+    _require(get_tags(folder) == ["migrate"], "导入后标签没有还原")
+    return "导出 → 删除 → 导入，profile/标签/备份逐项还原"
+
+
+def chain_metrics_scrape(work: Path) -> str:
+    """指标抓取：真实请求后 /metrics 输出 Prometheus 文本与已记录路由。"""
+    from fastapi.testclient import TestClient
+
+    from rwmod.server import app
+
+    _save_config(work)
+    with TestClient(app) as client:
+        status = client.get("/api/status")
+        response = client.get("/metrics")
+    _require(status.status_code == 200, f"/api/status 返回 {status.status_code}")
+    _require(response.status_code == 200, f"/metrics 返回 {response.status_code}")
+    content_type = response.headers.get("content-type", "")
+    _require(content_type.startswith("text/plain"), f"/metrics content-type 异常: {content_type}")
+
+    text = response.text
+    for name in (
+        "rwmod_uptime_seconds",
+        "rwmod_requests_total",
+        "rwmod_request_duration_ms_total",
+        "rwmod_errors_total",
+        "rwmod_mod_count",
+        "rwmod_queue_depth",
+        "rwmod_steam_api_up",
+    ):
+        _require(name in text, f"/metrics 缺少指标 {name}")
+    _require('path="/api/status"' in text, "刚请求过的 /api/status 没有进入指标")
+    uptime_line = next(
+        (line for line in text.splitlines() if line.startswith("rwmod_uptime_seconds ")),
+        "",
+    )
+    _require(float(uptime_line.split()[1]) >= 0.0, f"uptime 不是数值: {uptime_line!r}")
+    return "Prometheus 文本包含 uptime/请求计数/延迟/错误/gauge，实际路由已被记录"
+
+
+def chain_locale_roundtrip(work: Path) -> str:
+    """语言切换：读当前 → 切 en → 读回 → 切回，未支持的语言不生效。"""
+    from fastapi.testclient import TestClient
+
+    from rwmod.i18n import get_locale, set_locale
+    from rwmod.server import app
+
+    _save_config(work)
+    original = get_locale()
+    try:
+        with TestClient(app) as client:
+            listing = client.get("/api/locale")
+            _require(listing.status_code == 200, f"/api/locale 返回 {listing.status_code}")
+            body = listing.json()
+            _require(set(body["available"]) == {"zh-CN", "en"}, f"语言列表异常: {body}")
+
+            switched = client.post("/api/locale", json={"locale": "en"})
+            _require(switched.status_code == 200, f"切换语言返回 {switched.status_code}")
+            _require(switched.json()["locale"] == "en", f"切换结果异常: {switched.json()}")
+            _require(client.get("/api/locale").json()["locale"] == "en", "切换后读回不是 en")
+
+            client.post("/api/locale", json={"locale": "not-a-locale"})
+            _require(client.get("/api/locale").json()["locale"] == "en", "非法语言不应改变当前值")
+    finally:
+        set_locale(original)
+    _require(get_locale() == original, "链路结束时没有恢复原始语言")
+    return "读取/切换/读回/拒绝非法语言，全链路正确"
+
+
+def chain_onboarding_check(work: Path) -> str:
+    """首次配置检查：步骤齐全、路径就绪判定、装 Mod 后 all_done 翻转。"""
+    from fastapi.testclient import TestClient
+
+    from rwmod.server import app
+
+    _save_config(work)
+    with TestClient(app) as client:
+        before = client.get("/api/onboarding/check")
+        _require(before.status_code == 200, f"/api/onboarding/check 返回 {before.status_code}")
+        body = before.json()
+        ids = [step["id"] for step in body["steps"]]
+        _require(
+            ids == ["steamcmd", "mods_dir", "rimworld_dir", "mods_installed"],
+            f"步骤清单异常: {ids}",
+        )
+        by_id = {step["id"]: step for step in body["steps"]}
+        _require(by_id["steamcmd"]["done"] is True, "已存在的 steamcmd 被判为未配置")
+        _require(by_id["mods_installed"]["done"] is False, "空 Mods 目录被判为已安装 Mod")
+        _require(
+            body["all_done"] == all(step["done"] for step in body["steps"]),
+            "all_done 与各步骤状态不一致",
+        )
+
+        (work / "Mods" / "123_First").mkdir()
+        after = client.get("/api/onboarding/check").json()
+    by_id_after = {step["id"]: step for step in after["steps"]}
+    _require(by_id_after["mods_installed"]["done"] is True, "装入 Mod 后仍报告未安装")
+    _require(after["all_done"] is True, "全部就绪后 all_done 仍为 False")
+    return "步骤清单/路径判定/装 Mod 后 all_done 翻转，全部正确"
+
+
+def chain_auto_update_state(work: Path) -> str:
+    """自动更新状态机：检查 → 结果缓存 → 入队 → 清空；运行中返回冲突。
+
+    只替换网络叶子 ``check_mod_updates`` 与队列（后者有独立链路），
+    ``AutoUpdateManager`` 自身的状态流转全部走真实代码。
+    """
+    import rwmod.queue as queue_mod
+    import rwmod.workshop as workshop_mod
+    from rwmod.autoupdate import AutoUpdateManager
+
+    _save_config(work)
+
+    class _FakeQueue:
+        def __init__(self) -> None:
+            self.added: list[str] = []
+            self.started = False
+
+        def add(self, ids: list[str], instance_id: str | None = None) -> list[str]:
+            self.added.extend(ids)
+            return list(ids)
+
+        async def start(self, cfg: Any, force: bool = False) -> None:
+            self.started = True
+
+    fake_queue = _FakeQueue()
+    original_check = workshop_mod.check_mod_updates
+    original_get_queue = queue_mod.get_queue
+    workshop_mod.check_mod_updates = lambda _mods_dir: {  # type: ignore[assignment]
+        "updates": [{"workshop_id": "123456", "name": "Outdated Mod"}],
+        "partial": False,
+        "failed_batches": 0,
+        "total_batches": 1,
+    }
+    queue_mod.get_queue = lambda: fake_queue  # type: ignore[assignment, return-value]
+    try:
+        manager = AutoUpdateManager()
+        _require(manager.is_running is False, "初始状态不应是运行中")
+
+        result = asyncio.run(manager.run_check())
+        _require(
+            result == {"checked": 1, "outdated": 1, "queued": 1},
+            f"检查结果异常: {result}",
+        )
+        _require(
+            [item["workshop_id"] for item in manager.last_result] == ["123456"],
+            f"last_result 没有缓存更新项: {manager.last_result}",
+        )
+        _require(fake_queue.added == ["123456"], f"过期 Mod 没有入队: {fake_queue.added}")
+        _require(fake_queue.started is True, "发现更新后没有启动队列")
+        _require(manager.is_running is False, "检查结束后仍标记为运行中")
+
+        manager.clear_result()
+        _require(manager.last_result == [], "clear_result 没有清空结果")
+
+        manager._running = True
+        conflict = asyncio.run(manager.run_check())
+        _require(conflict.get("ok") is False, f"运行中触发检查应返回冲突: {conflict}")
+    finally:
+        workshop_mod.check_mod_updates = original_check
+        queue_mod.get_queue = original_get_queue
+    return "检查→缓存→入队→清空，运行中返回冲突；状态机全部正确"
+
+
+def chain_import_analysis(work: Path) -> str:
+    """导入解析：ModsConfig 对照本地安装 → 缺失/未知；Modlist 提取 ID。"""
+    from rwmod.parser import parse_modlist_file
+    from rwmod.routers.download import _analyze_modlist
+
+    mods_dir = work / "Mods"
+    _write_about(mods_dir, "a.one")
+
+    config_xml = work / "ModsConfig.xml"
+    config_xml.write_bytes(_modsconfig_bytes(["a.one", "missing.mod"]))
+    total, missing_count, known, unknown = _analyze_modlist(config_xml, mods_dir)
+    _require(total == 2, f"解析出的 packageId 总数异常: {total}")
+    _require(missing_count == 1, f"缺失数量异常: {missing_count}")
+    _require(known == [], f"未安装且无映射的 mod 不应解析出 workshop id: {known}")
+    _require(unknown == ["missing.mod"], f"未知列表异常: {unknown}")
+
+    modlist = work / "modlist.txt"
+    modlist.write_text(
+        "# comment line\n"
+        "123456\n"
+        "https://steamcommunity.com/sharedfiles/filedetails/?id=987654\n"
+        "not-an-id\n",
+        encoding="utf-8",
+    )
+    ids = parse_modlist_file(modlist)
+    _require(ids == ["123456", "987654"], f"Modlist 解析异常: {ids}")
+    return "ModsConfig 缺失/未知统计与 Modlist ID 提取，全部正确"
+
+
+def chain_mods_health(work: Path) -> str:
+    """健康检查：缓存命中按更新时间分类，冷缓存报 unknown 而不是 removed。"""
+    from rwmod.database import cache_mod, init_db
+    from rwmod.mod_health_check import get_health
+
+    mods_dir = work / "Mods"
+
+    def add_mod(folder: str, package_id: str, workshop_id: str) -> None:
+        about = mods_dir / folder / "About"
+        about.mkdir(parents=True)
+        (about / "About.xml").write_text(
+            "<ModMetaData>"
+            f"<packageId>{package_id}</packageId>"
+            f"<name>{package_id}</name>"
+            "</ModMetaData>",
+            encoding="utf-8",
+        )
+        # RimWorld/metadata.py reads it from About/, not the mod root.
+        (about / "PublishedFileId.txt").write_text(workshop_id, encoding="utf-8")
+
+    add_mod("123_Health", "health.mod", "123")
+    init_db()
+    cache_mod("123", title="Health Mod", time_updated=int(time.time()) - 10 * 86400)
+
+    warm = get_health(mods_dir, start_refresh=False)
+    _require(len(warm["mods"]) == 1, f"健康列表条数异常: {warm['mods']}")
+    entry = warm["mods"][0]
+    _require(entry["workshop_id"] == "123", "健康列表的 workshop_id 不对")
+    _require(entry["status"] == "maintained", f"10 天未更新应判为 maintained: {entry}")
+    _require(warm["stale"] is False, "缓存新鲜时不应标记 stale")
+    _require(warm["refreshing"] is False, "start_refresh=False 不应启动刷新")
+
+    add_mod("456_Cold", "cold.mod", "456")
+    cold = get_health(mods_dir, start_refresh=False)
+    statuses = {row["workshop_id"]: row["status"] for row in cold["mods"]}
+    _require(statuses.get("456") == "unknown", f"冷缓存应报 unknown: {statuses}")
+    _require(cold["stale"] is True, "存在冷缓存时 stale 应为 True")
+    return "热缓存分类为 maintained；冷缓存 unknown 且 stale，未误报 removed"
+
+
 CHAINS: dict[str, Callable[[Path], str]] = {
     "modsconfig_edit": chain_modsconfig_edit,
     "profile_roundtrip": chain_profile_roundtrip,
@@ -730,6 +1172,17 @@ CHAINS: dict[str, Callable[[Path], str]] = {
     "instances": chain_instances,
     "undo_restore": chain_undo_restore,
     "api_readonly": chain_api_readonly,
+    "events_persist": chain_events_persist,
+    "history_roundtrip": chain_history_roundtrip,
+    "saves_analyze": chain_saves_analyze,
+    "compat_check": chain_compat_check,
+    "transfer_roundtrip": chain_transfer_roundtrip,
+    "metrics_scrape": chain_metrics_scrape,
+    "locale_roundtrip": chain_locale_roundtrip,
+    "onboarding_check": chain_onboarding_check,
+    "auto_update_state": chain_auto_update_state,
+    "import_analysis": chain_import_analysis,
+    "mods_health": chain_mods_health,
 }
 
 

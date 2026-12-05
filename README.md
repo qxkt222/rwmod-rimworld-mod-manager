@@ -33,6 +33,7 @@
 | ↩️ **操作撤销** | 破坏性操作前自动快照 ModsConfig.xml，一键回滚 |
 | 🚦 **批量启停** | Mod 列表勾选后批量启用/停用，写入前自动备份并可撤销 |
 | 🛠 **Mod 设置** | 查看/编辑/备份/恢复 `Config/Mod_*.xml`，写入前需确认游戏已关闭 |
+| 🧾 **事件控制台** | 通知/队列/更新/下载/连接事件统一入流，底部可折叠，持久化到 SQLite，`Ctrl+\`` 切换 |
 
 ## 🚀 快速开始
 
@@ -54,18 +55,22 @@ npm ci
 npm run build
 cd ..
 
-# 3. 启动
-uv run uvicorn rwmod.server:app --host 127.0.0.1 --port 8000
+# 3. 启动（CLI 默认端口 8001，避开 SillyTavern 常用的 8000）
+uv run uvicorn rwmod.server:app --host 127.0.0.1 --port 8001
 # 或：./start.bat
 ```
 
-打开 http://127.0.0.1:8000
+打开 http://127.0.0.1:8001
 
 ### Docker
 
 ```bash
 docker compose up -d
 ```
+
+容器内部仍监听 8000，compose 把宿主机 **8001** 映射到容器 8000；
+打开 http://127.0.0.1:8001 。需要换端口时改 `docker-compose.yml` 里的
+`"8001:8000"` 左侧即可（右侧容器端口保持 8000）。
 
 ### 升级
 
@@ -89,7 +94,8 @@ rwmod check-order                   # 分析排序
 
 ## 📊 API 文档
 
-启动服务后访问 http://127.0.0.1:8000/docs 查看交互式 OpenAPI 文档。
+启动服务后访问 http://127.0.0.1:8001/docs 查看交互式 OpenAPI 文档
+（Docker 部署同样通过宿主机 8001 访问）。
 前端 TypeScript 类型由 `/api/openapi.json` 自动生成（`npm run gen:api`），不再手写接口定义。
 
 ## 🧪 开发与质量
@@ -121,9 +127,9 @@ npm run gen:api   # 从 OpenAPI 重新生成类型
 
 | 层 | 数量 |
 |---|---|
-| 后端 pytest | **1496 passed / 0 failed / 8 skipped**，覆盖率 91.7% |
-| 前端 Vitest | **31 passed** |
-| E2E Playwright | **82 passed / 0 failed / 0 skipped** |
+| 后端 pytest | **1539 passed / 0 failed / 8 skipped**（另有 12 个 `network` 用例默认不跑），覆盖率 ≥90% |
+| 前端 Vitest | **35 passed** |
+| E2E Playwright | **85 passed / 0 failed / 0 skipped** |
 
 E2E 会启动真实后端，但 HOME/USERPROFILE 指向临时目录，不会读写真实存档或配置。
 

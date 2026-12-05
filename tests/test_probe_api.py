@@ -721,6 +721,25 @@ SUCCESS_CASES: list[dict] = [
         "url": "/api/history/clear",
     },
     {
+        "label": "events list",
+        "method": "GET",
+        "template": "/api/events",
+        "url": "/api/events",
+    },
+    {
+        "label": "events create",
+        "method": "POST",
+        "template": "/api/events",
+        "url": "/api/events",
+        "kwargs": {"json": {"level": "info", "category": "system", "message": "probe"}},
+    },
+    {
+        "label": "events clear",
+        "method": "POST",
+        "template": "/api/events/clear",
+        "url": "/api/events/clear",
+    },
+    {
         "label": "profiles list",
         "method": "GET",
         "template": "/api/profiles",

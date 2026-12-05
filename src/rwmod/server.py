@@ -41,6 +41,7 @@ from rwmod.routers.compat import router as compat_router
 from rwmod.routers.config import router as config_router
 from rwmod.routers.dashboard import router as dashboard_router
 from rwmod.routers.download import router as download_router
+from rwmod.routers.events import router as events_router
 from rwmod.routers.health import router as health_router
 from rwmod.routers.history import router as history_router
 from rwmod.routers.metrics import record_request, set_gauge
@@ -399,6 +400,7 @@ app.include_router(profiles_router)
 
 app.include_router(rimsort_router)
 app.include_router(history_router)
+app.include_router(events_router)
 app.include_router(autoupdate_router)
 app.include_router(metrics_router)
 app.include_router(tags_router)

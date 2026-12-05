@@ -330,6 +330,55 @@ export interface paths {
       };
     };
   };
+  "/api/events": {
+    get: {
+      parameters: {
+        query?: { before_id?: (number | null); limit?: number };
+      };
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["EventListResponse"];
+          };
+        };
+        422: {
+          content: {
+            "application/json": components["schemas"]["ErrorResponse"];
+          };
+        };
+      };
+    };
+    post: {
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["EventCreateRequest"];
+        };
+      };
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["EventCreateResponse"];
+          };
+        };
+        422: {
+          content: {
+            "application/json": components["schemas"]["ErrorResponse"];
+          };
+        };
+      };
+    };
+  };
+  "/api/events/clear": {
+    post: {
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["EventClearResponse"];
+          };
+        };
+      };
+    };
+  };
   "/api/history": {
     get: {
       parameters: {
@@ -1427,6 +1476,11 @@ export interface components {
     "DownloadRequest": { force?: boolean; ids?: Array<string> };
     "DownloadStatsResponse": { failed?: number; success?: number; total?: number; [key: string]: unknown };
     "ErrorResponse": { detail: string; error: string };
+    "EventClearResponse": { deleted?: number; ok?: boolean; [key: string]: unknown };
+    "EventCreateRequest": { category: ("notify" | "queue" | "update" | "download" | "connection" | "history" | "system"); detail?: string; level: ("info" | "success" | "warn" | "error"); message: string };
+    "EventCreateResponse": { item: components["schemas"]["EventItem"]; ok?: boolean; [key: string]: unknown };
+    "EventItem": { category: string; detail?: string; id: number; level: string; message: string; ts: string; [key: string]: unknown };
+    "EventListResponse": { items?: Array<components["schemas"]["EventItem"]>; total?: number; [key: string]: unknown };
     "FolderTagsResponse": { folder: string; tags?: Array<string>; [key: string]: unknown };
     "FoldersRequest": { folders?: Array<string> };
     "HTTPValidationError": { detail?: Array<components["schemas"]["ValidationError"]> };

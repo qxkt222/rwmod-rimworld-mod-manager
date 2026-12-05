@@ -19,21 +19,19 @@ import { useHistoryStore } from "../store/history";
 import { notify } from "../store/ui";
 import { AUTO_UPDATE_CONFLICT_MESSAGE, useUpdatesStore } from "../store/updates";
 
-const STATUS_ICONS: Record<string, string> = {
-  success: "✅",
-  failed: "❌",
-  skipped: "⏭️",
-  pending: "⏳",
+const STATUS_TONES: Record<string, string> = {
+  success: "badge--success",
+  failed: "badge--danger",
+  skipped: "badge--muted",
+  pending: "badge--warn",
 };
 
-const rowStyle = { display: "flex", gap: 10, alignItems: "flex-start", padding: "6px 4px" } as const;
-const metaStyle = {
-  display: "flex",
-  gap: 10,
-  flexWrap: "wrap",
-  color: "var(--gray-text)",
-  fontSize: 11,
-} as const;
+const STATUS_LABELS: Record<string, string> = {
+  success: "成功",
+  failed: "失败",
+  skipped: "跳过",
+  pending: "等待",
+};
 
 export function HistoryPanel() {
   const items = useHistoryStore((state) => state.items);
@@ -104,105 +102,87 @@ export function HistoryPanel() {
 
   return (
     <>
-      <div className="card" style={{ flex: 1, overflowY: "auto" }}>
-        <div className="card-header" style={{ justifyContent: "space-between" }}>
-          <span>📜 下载历史</span>
-          <div style={{ display: "flex", gap: 6 }}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              data-testid="action-history-refresh"
-              onClick={refresh}
-            >
-              🔄 刷新
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              data-testid="action-history-clear"
-              onClick={() => void onClear()}
-            >
-              清空历史
-            </button>
-          </div>
+      <header className="panel__head">
+        <div className="panel__title">
+          下载历史
+          <span className="panel__subtitle">{items.length} 条</span>
         </div>
-
-        <div data-testid="list-history" style={{ fontSize: 12 }}>
-          {status === "loading" && items.length === 0 ? (
-            <LoadingState message="加载中..." testid="status-history-loading" />
-          ) : status === "error" && items.length === 0 ? (
-            <ErrorState
-              message={error ?? "加载失败"}
-              onRetry={refresh}
-              testid="status-history-error"
-            />
-          ) : showEmpty ? (
-            <EmptyState title="暂无下载记录" testid="status-history-empty" />
-          ) : (
-            items.map((item, index) => (
-              <div
-                className="mod-row"
-                key={`${item.id}-${item.workshop_id}-${index}`}
-                data-testid={`item-history-${item.id ?? index}`}
-                style={rowStyle}
-              >
-                <div className="mod-icon" aria-hidden="true">
-                  {STATUS_ICONS[item.status ?? ""] ?? "❓"}
-                </div>
-                <div className="mod-info" style={{ minWidth: 0 }}>
-                  <div className="mod-name">
-                    Workshop {item.workshop_id}
-                    {item.mod_name ? ` — ${item.mod_name}` : ""}
-                  </div>
-                  <div className="mod-meta" style={metaStyle}>
-                    <span>{item.status}</span>
-                    <span>{item.created_at}</span>
-                    {item.msg ? <span>{item.msg}</span> : null}
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
+        <div className="panel__actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="action-history-refresh"
+            onClick={refresh}
+          >
+            刷新
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="action-history-clear"
+            onClick={() => void onClear()}
+          >
+            清空历史
+          </button>
         </div>
-      </div>
+      </header>
 
-      <div className="card">
-        <div className="card-header">📊 统计</div>
-        <div
-          data-testid="status-history-stats"
-          style={{ display: "flex", gap: 16, fontSize: 12, color: "var(--gray-text)" }}
-        >
+      <div className="toolbar">
+        <div className="history-stats" data-testid="status-history-stats">
           <span>
             总计 <b>{stats.total ?? 0}</b>
           </span>
-          <span style={{ color: "var(--green)" }}>
-            成功 <b>{stats.success ?? 0}</b>
-          </span>
-          <span style={{ color: "var(--red)" }}>
-            失败 <b>{stats.failed ?? 0}</b>
-          </span>
+          <span className="badge badge--success">成功 {stats.success ?? 0}</span>
+          <span className="badge badge--danger">失败 {stats.failed ?? 0}</span>
         </div>
+        <span className="toolbar__spacer" />
+        <span className="muted toolbar__status" data-testid="status-auto-update">
+          {autoText}
+        </span>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          data-testid="action-auto-update"
+          disabled={autoBusy}
+          onClick={() => void onAutoUpdate()}
+        >
+          检查并更新
+        </button>
       </div>
 
-      <div className="card">
-        <div className="card-header" style={{ justifyContent: "space-between" }}>
-          <span>🔄 自动更新</span>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            data-testid="action-auto-update"
-            disabled={autoBusy}
-            onClick={() => void onAutoUpdate()}
-          >
-            ⬇ 检查并更新
-          </button>
-        </div>
-        <div
-          data-testid="status-auto-update"
-          style={{ fontSize: 12, color: "var(--gray-text)" }}
-        >
-          {autoText}
-        </div>
+      <div className="list" data-testid="list-history">
+        {status === "loading" && items.length === 0 ? (
+          <LoadingState message="加载中..." testid="status-history-loading" />
+        ) : status === "error" && items.length === 0 ? (
+          <ErrorState
+            message={error ?? "加载失败"}
+            onRetry={refresh}
+            testid="status-history-error"
+          />
+        ) : showEmpty ? (
+          <EmptyState title="暂无下载记录" testid="status-history-empty" />
+        ) : (
+          items.map((item, index) => {
+            const key = item.status ?? "";
+            return (
+              <div
+                className="list-row history-row"
+                key={`${item.id}-${item.workshop_id}-${index}`}
+                data-testid={`item-history-${item.id ?? index}`}
+              >
+                <time className="row-time">{item.created_at}</time>
+                <span className="list-row__main row-title history-row__main">
+                  Workshop {item.workshop_id}
+                  {item.mod_name ? ` — ${item.mod_name}` : ""}
+                </span>
+                {item.msg ? <span className="list-row__meta row-meta__msg">{item.msg}</span> : null}
+                <span className={`badge ${STATUS_TONES[key] ?? "badge--muted"}`}>
+                  {STATUS_LABELS[key] ?? item.status}
+                </span>
+              </div>
+            );
+          })
+        )}
       </div>
     </>
   );

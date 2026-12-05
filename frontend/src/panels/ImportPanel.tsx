@@ -14,6 +14,7 @@ import { useRef, useState } from "react";
 
 import { request, toMessage } from "../api/client";
 import { bump } from "../store/bus";
+import { appendEvent } from "../store/events";
 import { useQueueStore } from "../store/queue";
 import { notify } from "../store/ui";
 
@@ -45,7 +46,7 @@ function DropZone({ testid, inputTestid, accept, busy, title, hint, onFile }: Dr
 
   return (
     <label
-      className={`file-drop${dragOver ? " drag-over" : ""}`}
+      className={`pa-file-drop${dragOver ? " pa-file-drop--over" : ""}`}
       data-testid={testid}
       aria-busy={busy}
       onDragOver={(event) => {
@@ -63,8 +64,8 @@ function DropZone({ testid, inputTestid, accept, busy, title, hint, onFile }: Dr
         }
       }}
     >
-      <div>{busy ? "处理中..." : title}</div>
-      <div style={{ fontSize: 11, marginTop: 4 }}>{hint}</div>
+      <div className="pa-file-drop__title">{busy ? "处理中..." : title}</div>
+      <div className="pa-file-drop__hint">{hint}</div>
       <input
         ref={inputRef}
         type="file"
@@ -99,6 +100,7 @@ export function ImportPanel() {
 
   const importFile = async (file: File) => {
     setBusy("file");
+    appendEvent("info", "download", `开始导入 ${file.name}`);
     try {
       const form = new FormData();
       form.append("file", file);
@@ -115,6 +117,7 @@ export function ImportPanel() {
 
   const importSort = async (file: File) => {
     setBusy("sort");
+    appendEvent("info", "download", `开始导入 ${file.name}`);
     try {
       const form = new FormData();
       form.append("file", file);
@@ -132,30 +135,39 @@ export function ImportPanel() {
 
   return (
     <>
-      <div className="card">
-        <div className="card-header">📋 导入 Mod 列表</div>
-        <DropZone
-          testid="dropzone-import-file"
-          inputTestid="field-import-file"
-          accept=".txt"
-          busy={busy === "file"}
-          title="拖拽 .txt 文件到此处，或点击选择"
-          hint="每行一个 Mod ID 或 Workshop 链接"
-          onFile={(file) => void importFile(file)}
-        />
-      </div>
+      <header className="panel__head">
+        <h2 className="panel__title">
+          导入列表
+          <span className="panel__subtitle">.txt Mod 列表 / ModsConfig.xml</span>
+        </h2>
+      </header>
 
-      <div className="card">
-        <div className="card-header">📄 导入 ModsConfig.xml</div>
-        <DropZone
-          testid="dropzone-import-sort"
-          inputTestid="field-import-sort"
-          accept=".xml"
-          busy={busy === "sort"}
-          title="拖拽 ModsConfig.xml 到此处，下载缺失的 mod"
-          hint="解析 activeMods 并给出缺失 / 已下载统计"
-          onFile={(file) => void importSort(file)}
-        />
+      <div className="pa-import-list">
+        <section className="pa-import-section">
+          <div className="section-title">导入 Mod 列表</div>
+          <DropZone
+            testid="dropzone-import-file"
+            inputTestid="field-import-file"
+            accept=".txt"
+            busy={busy === "file"}
+            title="拖拽 .txt 文件到此处，或点击选择"
+            hint="每行一个 Mod ID 或 Workshop 链接"
+            onFile={(file) => void importFile(file)}
+          />
+        </section>
+
+        <section className="pa-import-section">
+          <div className="section-title">导入 ModsConfig.xml</div>
+          <DropZone
+            testid="dropzone-import-sort"
+            inputTestid="field-import-sort"
+            accept=".xml"
+            busy={busy === "sort"}
+            title="拖拽 ModsConfig.xml 到此处，下载缺失的 mod"
+            hint="解析 activeMods 并给出缺失 / 已下载统计"
+            onFile={(file) => void importSort(file)}
+          />
+        </section>
       </div>
     </>
   );

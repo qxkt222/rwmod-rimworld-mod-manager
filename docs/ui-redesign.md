@@ -1,6 +1,7 @@
 # rwmod 前端交互重做方案（React 19）
 
 > 状态：已落地（2026-11-07 cutover；React 是唯一前端入口）。
+> 视觉规范已迁移到 `docs/design-system.md`（0.9.0 起生效）；本文继续作为信息架构与交互契约。
 > 依据：`frontend/tests/README.md`（testid 规范）、`frontend/tests/e2e/*.spec.ts`（E2E 基线）、
 > `frontend/src/panel-registry.ts`（15 个 canonical panel）。
 > 约束：React 19 + Vite 8 + Zustand + 手写 CSS；不引 UI 组件库；不新增运行时依赖（React 生态除外）。

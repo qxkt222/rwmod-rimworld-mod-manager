@@ -193,14 +193,14 @@ def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
 class TestInstanceMigrationV3:
     """Schema v3: instance-scoped metadata/tags, instance columns on history/queue."""
 
-    def test_fresh_db_is_v4_with_composite_primary_keys(self, tmp_path: Path):
+    def test_fresh_db_is_current_with_composite_primary_keys(self, tmp_path: Path):
         db_path = tmp_path / "fresh_v4.db"
         with patch("rwmod.database.DB_PATH", db_path):
             init_db()
             from rwmod.database import SCHEMA_VERSION, get_conn
 
             conn = get_conn()
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
             assert _table_pk_columns(conn, "local_mod_metadata") == ["instance_id", "folder"]
             assert _table_pk_columns(conn, "mod_tags") == ["instance_id", "folder", "tag"]
             # Wave 6c: both queue tables are keyed by (instance, workshop id).
@@ -219,10 +219,10 @@ class TestInstanceMigrationV3:
 
         with patch("rwmod.database.DB_PATH", db_path):
             init_db()
-            from rwmod.database import get_conn
+            from rwmod.database import SCHEMA_VERSION, get_conn
 
             conn = get_conn()
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
             row = conn.execute(
                 "SELECT instance_id, folder, name, workshop_id, last_updated"
                 " FROM local_mod_metadata"
@@ -244,10 +244,10 @@ class TestInstanceMigrationV3:
             close_db()
             init_db()
             init_db()
-            from rwmod.database import get_conn
+            from rwmod.database import SCHEMA_VERSION, get_conn
 
             conn = get_conn()
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
             assert conn.execute("SELECT COUNT(*) FROM local_mod_metadata").fetchone()[0] == 1
         close_db()
 
@@ -348,7 +348,7 @@ class TestInstanceMigrationV3:
             from rwmod.database import SCHEMA_VERSION, get_conn
 
             conn = get_conn()
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
             assert _table_pk_columns(conn, "local_mod_metadata") == ["instance_id", "folder"]
             assert _table_pk_columns(conn, "mod_tags") == ["instance_id", "folder", "tag"]
             # Wave 6c: the v4 rebuild preserves the row set and switches both
@@ -603,7 +603,7 @@ class TestQueueCompositeKeyV4:
             from rwmod.database import SCHEMA_VERSION, get_conn
 
             conn = get_conn()
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
+            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
             assert _table_pk_columns(conn, "download_queue") == ["instance_id", "workshop_id"]
             assert _table_pk_columns(conn, "download_queue_flags") == [
                 "instance_id",

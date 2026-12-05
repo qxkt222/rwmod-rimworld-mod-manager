@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, isConflict, toMessage } from "../api/client";
 import type { DashboardData } from "../api/types";
+import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { navigate } from "../router/hashRouter";
@@ -152,44 +153,57 @@ export function DashboardPanel() {
 
   return (
     <>
-      <div className="card dashboard__hero">
-        <div className="dashboard__logo" aria-hidden="true">
-          🔧
+      <header className="panel__head">
+        <h2 className="panel__title">
+          rwmod
+          <span className="panel__subtitle">RimWorld Mod 管理器 · 全离线 SteamCMD 匿名下载</span>
+        </h2>
+        <div className="panel__actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            data-testid="action-auto-update"
+            disabled={autoDisabled}
+            onClick={() => void runAutoUpdate()}
+          >
+            {autoText}
+          </button>
         </div>
-        <h2 className="dashboard__title">rwmod · RimWorld Mod 管理器</h2>
-        <p className="dashboard__subtitle">全离线 SteamCMD 匿名下载</p>
+      </header>
 
-        <div className="stat-grid">
-          <div className="card stat">
-            <div className="stat__value stat__value--blue" data-testid="status-dashboard-mods">
-              {modsCount}
-            </div>
-            <div className="stat__label">已安装 Mod</div>
+      <section className="stat-grid" aria-label="概览统计">
+        <div className="stat">
+          <div className="stat__value stat__value--blue" data-testid="status-dashboard-mods">
+            {modsCount}
           </div>
-          <div className="card stat">
-            <div className="stat__value stat__value--yellow" data-testid="status-dashboard-updates">
-              {updatesCount}
-            </div>
-            <div className="stat__label">待更新</div>
-          </div>
-          <div className="card stat">
-            <div className="stat__value" data-testid="status-dashboard-disk">
-              {diskUsage}
-            </div>
-            <div className="stat__label">磁盘占用</div>
-          </div>
+          <div className="stat__label">已安装 Mod</div>
         </div>
-      </div>
+        <div className="stat">
+          <div className="stat__value stat__value--yellow" data-testid="status-dashboard-updates">
+            {updatesCount}
+          </div>
+          <div className="stat__label">待更新</div>
+        </div>
+        <div className="stat">
+          <div className="stat__value" data-testid="status-dashboard-disk">
+            {diskUsage}
+          </div>
+          <div className="stat__label">磁盘占用</div>
+        </div>
+      </section>
 
-      <div className="card">
-        <div className="card-header">最近活动</div>
-        <div className="dashboard__activity" data-testid="list-activity">
+      <section className="pa-section">
+        <div className="pa-section__head">
+          <span className="section-title">最近活动</span>
+          <span className="muted">最近 6 条</span>
+        </div>
+        <div className="list" data-testid="list-activity">
           {loading && !data ? (
             <LoadingState message="加载中..." testid="status-activity-loading" />
           ) : error && !data ? (
             <ErrorState message={error} onRetry={() => void load()} testid="status-activity-error" />
           ) : activity.length === 0 ? (
-            <span className="dashboard__muted">暂无活动记录</span>
+            <EmptyState icon="🕘" title="暂无活动记录" />
           ) : (
             activity.slice(0, 6).map((entry, index) => (
               <div
@@ -197,7 +211,11 @@ export function DashboardPanel() {
                 key={`${entry.workshop_id}-${entry.created_at ?? index}`}
                 data-testid={`item-activity-${entry.workshop_id || index}`}
               >
-                <span aria-hidden="true">{entry.status === "success" ? "✅" : "❌"}</span>
+                <span
+                  className="status-dot"
+                  data-level={entry.status === "success" ? "success" : "error"}
+                  aria-hidden="true"
+                />
                 <span className="activity-row__name">
                   {entry.mod_name || entry.workshop_id}
                 </span>
@@ -206,10 +224,12 @@ export function DashboardPanel() {
             ))
           )}
         </div>
-      </div>
+      </section>
 
-      <div className="card">
-        <div className="card-header">⚡ 快速操作</div>
+      <section className="pa-section">
+        <div className="pa-section__head">
+          <span className="section-title">快速操作</span>
+        </div>
         <div className="dashboard__actions">
           <button
             type="button"
@@ -221,20 +241,11 @@ export function DashboardPanel() {
           </button>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-ghost"
             data-testid="action-quick-download"
             onClick={() => navigate("download")}
           >
             📥 下载 Mod
-          </button>
-          <button
-            type="button"
-            className="btn btn-accent"
-            data-testid="action-auto-update"
-            disabled={autoDisabled}
-            onClick={() => void runAutoUpdate()}
-          >
-            {autoText}
           </button>
           <button
             type="button"
@@ -245,7 +256,7 @@ export function DashboardPanel() {
             📋 下载队列
           </button>
         </div>
-      </div>
+      </section>
     </>
   );
 }

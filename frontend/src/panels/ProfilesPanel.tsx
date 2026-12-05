@@ -200,98 +200,95 @@ export function ProfilesPanel() {
 
   return (
     <>
-      <div className="card" style={{ flex: 1, overflowY: "auto" }}>
-        <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>💾 Mod 配置档案</span>
+      <header className="panel__head">
+        <div className="panel__title">
+          配置档案
+          <span className="panel__subtitle">{profiles.length} 个</span>
+        </div>
+        <div className="panel__actions">
           <button
             type="button"
             className="btn btn-primary btn-sm"
             data-testid="action-profile-save"
             onClick={() => setSaveOpen(true)}
           >
-            💾 保存当前配置
+            保存当前配置
           </button>
         </div>
+      </header>
 
-        <div
-          data-testid="status-profile-path"
-          style={{ fontSize: 11, color: "var(--gray-text)", padding: "4px 16px" }}
-        >
-          {modsconfigPath ? `ModsConfig.xml: ${modsconfigPath}` : "未找到 ModsConfig.xml"}
-        </div>
-
-        <div data-testid="list-profiles">
-          {status === "loading" && profiles.length === 0 ? (
-            <LoadingState message="加载中..." testid="status-profiles-loading" />
-          ) : status === "error" && profiles.length === 0 ? (
-            <ErrorState
-              message={error ?? "加载失败"}
-              onRetry={() => void load()}
-              testid="status-profiles-error"
-            />
-          ) : profiles.length === 0 ? (
-            <EmptyState
-              icon="💾"
-              title="暂无存档"
-              message="点击「保存当前配置」创建第一个 profile。"
-              testid="status-profiles-empty"
-            />
-          ) : (
-            profiles.map((profile) => (
-              <div
-                className="mod-row"
-                key={profile.name}
-                data-testid={`item-profile-${profile.name}`}
-              >
-                <div className="mod-icon">💾</div>
-                <div className="mod-info">
-                  <div className="mod-name">{profile.name}</div>
-                  <div className="mod-meta">
-                    <span>{profile.mod_count ?? 0} 个 Mod</span>
-                    <span>{profile.saved_at ? formatTs(profile.saved_at) : ""}</span>
-                    <span>{profile.size_kb ?? 0} KB</span>
-                  </div>
-                </div>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    data-testid={`action-profile-restore-${profile.name}`}
-                    onClick={() => setPending({ kind: "restore", name: profile.name })}
-                  >
-                    ↩ 启用
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    data-testid={`action-profile-delete-${profile.name}`}
-                    onClick={() => setPending({ kind: "delete", name: profile.name })}
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+      <div className="panel__note" data-testid="status-profile-path">
+        {modsconfigPath ? `ModsConfig.xml: ${modsconfigPath}` : "未找到 ModsConfig.xml"}
       </div>
 
-      <div className="card">
-        <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>↩️ 操作撤销</span>
+      <div className="list" data-testid="list-profiles">
+        {status === "loading" && profiles.length === 0 ? (
+          <LoadingState message="加载中..." testid="status-profiles-loading" />
+        ) : status === "error" && profiles.length === 0 ? (
+          <ErrorState
+            message={error ?? "加载失败"}
+            onRetry={() => void load()}
+            testid="status-profiles-error"
+          />
+        ) : profiles.length === 0 ? (
+          <EmptyState
+            icon="💾"
+            title="暂无存档"
+            message="点击「保存当前配置」创建第一个 profile。"
+            testid="status-profiles-empty"
+          />
+        ) : (
+          profiles.map((profile) => (
+            <div
+              className="list-row"
+              key={profile.name}
+              data-testid={`item-profile-${profile.name}`}
+            >
+              <div className="list-row__main">
+                <div className="row-title">{profile.name}</div>
+                <div className="list-row__meta row-meta">
+                  <span>{profile.mod_count ?? 0} 个 Mod</span>
+                  <span>{profile.saved_at ? formatTs(profile.saved_at) : ""}</span>
+                  <span>{profile.size_kb ?? 0} KB</span>
+                </div>
+              </div>
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  data-testid={`action-profile-restore-${profile.name}`}
+                  onClick={() => setPending({ kind: "restore", name: profile.name })}
+                >
+                  启用
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  data-testid={`action-profile-delete-${profile.name}`}
+                  aria-label={`删除 profile ${profile.name}`}
+                  onClick={() => setPending({ kind: "delete", name: profile.name })}
+                >
+                  删除
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <section className="pane">
+        <div className="section-head">
+          <span className="section-title">操作撤销</span>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             data-testid="action-undo"
             onClick={() => setPending({ kind: "undo" })}
           >
-            ↩️ 撤销上次操作
+            撤销上次操作
           </button>
         </div>
-        <div
-          data-testid="status-undo"
-          style={{ fontSize: 12, color: "var(--gray-text)", padding: "4px 16px" }}
-        >
+        <div className="panel__note" data-testid="status-undo">
           {undoMessage ? (
             <span>{undoMessage}</span>
           ) : undoStatus === "loading" ? (
@@ -306,7 +303,7 @@ export function ProfilesPanel() {
             <span>暂无撤销快照。破坏性操作（排序/恢复）前会自动备份。</span>
           )}
         </div>
-      </div>
+      </section>
 
       <NameDialog
         open={saveOpen}

@@ -507,3 +507,54 @@ class TestGameRunningProbe:
 
         monkeypatch.setattr("rwmod.mod_settings.subprocess.run", boom)
         assert is_game_running() is False
+
+    def test_non_utf8_tasklist_output_is_replaced_not_raised(self, monkeypatch):
+        # tasklist emits the OEM code page (cp936 on a Chinese Windows). With
+        # PYTHONUTF8=1 the reader thread raised on those bytes, which the
+        # broad except turned into a silent "not running". Emulate text-mode
+        # subprocess.run by decoding the bytes with the caller's errors= mode.
+        calls: dict = {}
+        oem_bytes = b"INFO: No tasks are running \xca\xe4\xb1\xb8\xb2\xbb"
+
+        def fake_run(*_args, **kwargs):
+            calls.update(kwargs)
+            text = oem_bytes.decode("utf-8", errors=kwargs.get("errors") or "strict")
+            return SimpleNamespace(stdout=text, returncode=0)
+
+        monkeypatch.setattr("rwmod.mod_settings.platform.system", lambda: "Windows")
+        monkeypatch.setattr("rwmod.mod_settings.subprocess.run", fake_run)
+
+        assert is_game_running() is False
+        assert calls.get("errors") == "replace"
+
+    def test_non_utf8_output_still_detects_running_game(self, monkeypatch):
+        # The ASCII image name survives byte replacement, so a running game
+        # must still be reported even when the rest of the line is cp936.
+        calls: dict = {}
+        line = b"RimWorldWin64.exe 4242 Console 1 \xd0\xa1\xb6\xd3"
+
+        def fake_run(*_args, **kwargs):
+            calls.update(kwargs)
+            text = line.decode("utf-8", errors=kwargs.get("errors") or "strict")
+            return SimpleNamespace(stdout=text, returncode=0)
+
+        monkeypatch.setattr("rwmod.mod_settings.platform.system", lambda: "Windows")
+        monkeypatch.setattr("rwmod.mod_settings.subprocess.run", fake_run)
+
+        assert is_game_running() is True
+        assert calls.get("errors") == "replace"
+
+    def test_non_utf8_pgrep_output_is_replaced_not_raised(self, monkeypatch):
+        calls: dict = {}
+        oem_bytes = b"4242 RimWorld \xd0\xa1\xb6\xd3"
+
+        def fake_run(*_args, **kwargs):
+            calls.update(kwargs)
+            text = oem_bytes.decode("utf-8", errors=kwargs.get("errors") or "strict")
+            return SimpleNamespace(stdout=text, returncode=0)
+
+        monkeypatch.setattr("rwmod.mod_settings.platform.system", lambda: "Linux")
+        monkeypatch.setattr("rwmod.mod_settings.subprocess.run", fake_run)
+
+        assert is_game_running() is True
+        assert calls.get("errors") == "replace"

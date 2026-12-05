@@ -33,12 +33,12 @@ const EMPTY_TEXT = "队列为空，去「搜索」或「下载」添加 Mod";
 const MAX_ERROR_DETAIL = 200;
 const CHANGELOG_PREVIEW = 200;
 
-const STATUS_ICONS: Record<string, string> = {
-  pending: "⏳",
-  downloading: "⬇️",
-  done: "✅",
-  failed: "❌",
-  cancelled: "🚫",
+const BADGE_BY_STATUS: Record<string, string> = {
+  pending: "badge--muted",
+  downloading: "badge--info",
+  done: "badge--success",
+  failed: "badge--danger",
+  cancelled: "badge--muted",
 };
 
 const REMOVABLE = new Set(["pending", "downloading", "failed"]);
@@ -68,13 +68,13 @@ function QueueRow({ item, onRemove, onRetry }: QueueRowProps) {
 
   return (
     <>
-      <div className="queue-item" data-testid={`item-queue-${item.id}`}>
-        <span className="q-status">{STATUS_ICONS[status] ?? "❓"}</span>
-        <span className="q-id">{item.id}</span>
-        <span className="q-name">{item.name ?? ""}</span>
-        <span className="q-progress" title={errorDetail || undefined}>
-          {item.msg || status}
-          {detailBits ? <span className="q-speed"> {detailBits}</span> : null}
+      <div className="list-row pa-queue-row" data-testid={`item-queue-${item.id}`}>
+        <span className={`badge ${BADGE_BY_STATUS[status] ?? "badge--muted"}`}>{status}</span>
+        <span className="pa-queue-row__id mono muted">{item.id}</span>
+        <span className="pa-queue-row__name">{item.name ?? ""}</span>
+        <span className="pa-queue-row__msg muted" title={errorDetail || undefined}>
+          {item.msg || ""}
+          {detailBits ? <span className="pa-queue-row__detail"> {detailBits}</span> : null}
         </span>
         {status === "failed" ? (
           <button
@@ -101,10 +101,10 @@ function QueueRow({ item, onRemove, onRetry }: QueueRowProps) {
       </div>
       {downloading ? (
         <>
-          <div className="queue-bar">
-            <div className="queue-bar-inner" style={{ width: `${pct}%` }} />
+          <div className="pa-progress__track pa-queue-progress">
+            <div className="pa-progress__fill" style={{ width: `${pct}%` }} />
           </div>
-          <div className="queue-meta">
+          <div className="pa-queue-meta muted">
             {pct}%{detailBits ? ` — ${detailBits}` : ""}
           </div>
         </>
@@ -174,10 +174,10 @@ function UpdateSection() {
   };
 
   return (
-    <div className="card">
-      <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-        <span>🔄 更新检查</span>
-        <div style={{ display: "flex", gap: 6 }}>
+    <section className="pa-section">
+      <div className="pa-section__head">
+        <span className="section-title">更新检查</span>
+        <div className="panel__actions">
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -200,15 +200,21 @@ function UpdateSection() {
           ) : null}
         </div>
       </div>
-      <div data-testid="list-update-results">
-        {allMessage ? <div data-testid="status-update-all">{allMessage}</div> : null}
+      <div className="list" data-testid="list-update-results">
+        {allMessage ? (
+          <div
+            className="pa-status-banner pa-status-banner--info"
+            data-testid="status-update-all"
+          >
+            {allMessage}
+          </div>
+        ) : null}
         {partial ? (
           // Incomplete, not wrong: warn-coloured line, never the error state.
           <div
-            className="status-banner"
+            className="pa-status-banner pa-status-banner--warn"
             data-testid="status-updates-partial"
             role="status"
-            style={{ color: "var(--yellow)" }}
           >
             {failedBatches}/{totalBatches} 批未取到，结果可能不完整
           </div>
@@ -227,7 +233,7 @@ function UpdateSection() {
           // A partial check cannot claim "everything is current" — the
           // missing batches may contain updates, so only the banner shows.
           partial ? null : (
-            <span className="update-ok" data-testid="status-updates-current">
+            <span className="text-success" data-testid="status-updates-current">
               ✅ 所有 Mod 均为最新版本
             </span>
           )
@@ -240,17 +246,16 @@ function UpdateSection() {
             const isExpanded = Boolean(expanded[uid]);
             return (
               <div
-                className="mod-row"
-                style={{ alignItems: "flex-start" }}
+                className="list-row pa-update-row"
                 key={`${item.workshop_id}-${index}`}
                 data-testid={`item-update-${item.workshop_id}`}
               >
-                <div className="mod-icon" style={{ marginTop: 4 }}>
-                  🔄
-                </div>
-                <div className="mod-info" style={{ flex: 1, minWidth: 0 }}>
-                  <div className="mod-name">{item.name}</div>
-                  <div className="mod-meta">
+                <div className="pa-update-row__main">
+                  <div className="pa-update-row__title">
+                    <span className="pa-update-row__name">{item.name}</span>
+                    <span className="badge badge--warn">可更新</span>
+                  </div>
+                  <div className="pa-update-row__meta muted">
                     <span>{item.folder}</span>
                     <span>Workshop {item.workshop_id}</span>
                     {item.time_updated ? (
@@ -260,15 +265,15 @@ function UpdateSection() {
                     ) : null}
                   </div>
                   {desc ? (
-                    <div className="changelog-block">
-                      <div className="changelog-preview" hidden={isExpanded}>
+                    <div className="pa-changelog">
+                      <div className="pa-changelog__preview muted" hidden={isExpanded}>
                         {preview}
                         {hasMore ? "..." : ""}
                       </div>
                       {hasMore ? (
                         <>
                           <div
-                            className="changelog-full"
+                            className="pa-changelog__full"
                             data-testid={`status-changelog-full-${item.workshop_id}`}
                             hidden={!isExpanded}
                           >
@@ -276,7 +281,7 @@ function UpdateSection() {
                           </div>
                           <button
                             type="button"
-                            className="btn btn-ghost btn-sm changelog-toggle"
+                            className="btn btn-ghost btn-sm pa-changelog__toggle"
                             data-testid={`action-changelog-toggle-${item.workshop_id}`}
                             onClick={() =>
                               setExpanded((state) => ({ ...state, [uid]: !state[uid] }))
@@ -291,9 +296,8 @@ function UpdateSection() {
                 </div>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-ghost btn-sm"
                   data-testid={`action-update-one-${item.workshop_id}`}
-                  style={{ flexShrink: 0 }}
                   onClick={() => void updateOne(item.workshop_id)}
                 >
                   ⬇ 更新
@@ -303,7 +307,7 @@ function UpdateSection() {
           })
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -403,67 +407,75 @@ export function QueuePanel() {
 
   return (
     <>
-      <div className="card" style={{ flex: 1, overflowY: "auto" }}>
-        <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>📋 下载队列</span>
-          <div style={{ display: "flex", gap: 6 }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              data-testid="action-queue-start"
-              disabled={starting}
-              onClick={() => void handleStart()}
-            >
-              {starting ? "⏳ 处理中..." : "▶ 开始"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              data-testid="action-queue-pause"
-              title={paused ? "继续处理队列" : "当前批次完成后暂停"}
-              onClick={() => void handlePause()}
-            >
-              {paused ? "▶ 恢复" : "⏸ 暂停"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              data-testid="action-queue-clear"
-              onClick={() => void handleClear()}
-            >
-              清空已完成
-            </button>
-          </div>
+      <header className="panel__head">
+        <h2 className="panel__title">
+          下载队列
+          <span className="panel__subtitle">
+            {items.length > 0 ? `${items.length} 个任务` : "空闲"}
+            {paused ? " · 已暂停" : ""}
+          </span>
+        </h2>
+        <div className="panel__actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            data-testid="action-queue-start"
+            disabled={starting}
+            onClick={() => void handleStart()}
+          >
+            {starting ? "⏳ 处理中..." : "▶ 开始"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="action-queue-pause"
+            title={paused ? "继续处理队列" : "当前批次完成后暂停"}
+            onClick={() => void handlePause()}
+          >
+            {paused ? "▶ 恢复" : "⏸ 暂停"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="action-queue-clear"
+            onClick={() => void handleClear()}
+          >
+            清空已完成
+          </button>
         </div>
+      </header>
 
-        {wsHint ? (
-          <div className="status-banner" data-testid="status-queue-ws" role="status">
-            {wsHint}
-          </div>
-        ) : null}
+      {wsHint ? (
+        <div
+          className="pa-status-banner pa-status-banner--warn"
+          data-testid="status-queue-ws"
+          role="status"
+        >
+          {wsHint}
+        </div>
+      ) : null}
 
-        <div data-testid="list-queue">
-          {status === "loading" && items.length === 0 ? (
-            <LoadingState message="加载队列…" testid="status-queue-loading" />
-          ) : status === "error" && items.length === 0 ? (
-            <ErrorState
-              message={error ?? "加载失败"}
-              onRetry={() => void refreshQueue()}
-              testid="status-queue-error"
+      <div className="list" data-testid="list-queue">
+        {status === "loading" && items.length === 0 ? (
+          <LoadingState message="加载队列…" testid="status-queue-loading" />
+        ) : status === "error" && items.length === 0 ? (
+          <ErrorState
+            message={error ?? "加载失败"}
+            onRetry={() => void refreshQueue()}
+            testid="status-queue-error"
+          />
+        ) : items.length === 0 ? (
+          <EmptyState icon="📋" title={EMPTY_TEXT} testid="status-queue-empty" />
+        ) : (
+          items.map((item) => (
+            <QueueRow
+              key={item.id}
+              item={item}
+              onRemove={(id) => void handleRemove(id)}
+              onRetry={(id) => void handleRetry(id)}
             />
-          ) : items.length === 0 ? (
-            <EmptyState icon="📋" title={EMPTY_TEXT} testid="status-queue-empty" />
-          ) : (
-            items.map((item) => (
-              <QueueRow
-                key={item.id}
-                item={item}
-                onRemove={(id) => void handleRemove(id)}
-                onRetry={(id) => void handleRetry(id)}
-              />
-            ))
-          )}
-        </div>
+          ))
+        )}
       </div>
 
       <UpdateSection />

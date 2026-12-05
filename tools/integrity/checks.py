@@ -19,6 +19,11 @@ from .sandbox import REPO_ROOT, SRC_DIR, work_dir
 
 HTTP_METHODS = ("get", "post", "put", "patch", "delete", "options", "head", "trace")
 
+#: Schema version this gate expects. Kept explicit rather than only comparing
+#: against ``db.SCHEMA_VERSION``: a migration that is added but never bumped
+#: (or a stale checkout) must fail here instead of silently accepting v4.
+EXPECTED_SCHEMA_VERSION = 5
+
 #: Tables every freshly migrated database must contain.
 CORE_TABLES = frozenset(
     {
@@ -28,6 +33,7 @@ CORE_TABLES = frozenset(
         "mod_tags",
         "download_queue",
         "download_queue_flags",
+        "events",
     }
 )
 
@@ -310,9 +316,11 @@ def check_database() -> CheckResult:
     result = CheckResult("storage.migrations", True)
     source = (SRC_DIR / "rwmod" / "database.py").read_text(encoding="utf-8")
     versions = _migration_versions(source)
-    expected = list(range(1, db.SCHEMA_VERSION + 1))
+    expected = list(range(1, EXPECTED_SCHEMA_VERSION + 1))
     if sorted(versions) != expected:
         result.fail(f"迁移版本不连续: {versions} != {expected}")
+    if db.SCHEMA_VERSION != EXPECTED_SCHEMA_VERSION:
+        result.fail(f"SCHEMA_VERSION={db.SCHEMA_VERSION}，巡检期望 v{EXPECTED_SCHEMA_VERSION}")
 
     target = work_dir("db") / "fresh.db"
     original = db.DB_PATH
@@ -328,13 +336,13 @@ def check_database() -> CheckResult:
         db.close_db()
         db.DB_PATH = original
 
-    if first != db.SCHEMA_VERSION or second != db.SCHEMA_VERSION:
-        result.fail(f"新库迁移后版本 {first}/{second}，期望 {db.SCHEMA_VERSION}")
+    if first != EXPECTED_SCHEMA_VERSION or second != EXPECTED_SCHEMA_VERSION:
+        result.fail(f"新库迁移后版本 {first}/{second}，期望 {EXPECTED_SCHEMA_VERSION}")
     missing = sorted(CORE_TABLES - tables)
     for table in missing:
         result.fail(f"迁移后缺少核心表: {table}")
     if result.ok:
-        result.detail = f"v{db.SCHEMA_VERSION} · {len(versions)} 个迁移 · {len(tables)} 张表"
+        result.detail = f"v{EXPECTED_SCHEMA_VERSION} · {len(versions)} 个迁移 · {len(tables)} 张表"
     return result
 
 

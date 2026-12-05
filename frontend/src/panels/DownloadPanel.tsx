@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { request, toMessage } from "../api/client";
 import { bump } from "../store/bus";
+import { appendEvent } from "../store/events";
 import { useModsStore } from "../store/mods";
 import { useQueueStore } from "../store/queue";
 import { useTransferStore } from "../store/transfer";
@@ -33,11 +34,11 @@ type DependencyMap = Record<string, ModDependency[]>;
 const DEP_DEBOUNCE_MS = 500;
 const STREAM_TIMEOUT_MS = 5 * 60 * 1000;
 
-function lineColor(line: string): string | undefined {
-  if (line.includes("✗") || line.includes("❌") || line.includes("失败")) return "#f7768e";
-  if (line.includes("⚠")) return "#e0af68";
-  if (line.includes("✓") || line.includes("✅")) return "#9ece6a";
-  if (line.startsWith("▶") || line.startsWith("──") || line.includes("正在")) return "#7aa2f7";
+function lineLevel(line: string): "error" | "warn" | "success" | "info" | undefined {
+  if (line.includes("✗") || line.includes("❌") || line.includes("失败")) return "error";
+  if (line.includes("⚠")) return "warn";
+  if (line.includes("✓") || line.includes("✅")) return "success";
+  if (line.startsWith("▶") || line.startsWith("──") || line.includes("正在")) return "info";
   return undefined;
 }
 
@@ -199,6 +200,12 @@ export function DownloadPanel() {
     prevLinesRef.current = [];
     setLogLines([]);
     setRunning(true);
+    appendEvent(
+      "info",
+      "download",
+      `开始下载 ${ids.length} 个 Mod`,
+      ids.join(", "),
+    );
     startNext();
   };
 
@@ -220,31 +227,36 @@ export function DownloadPanel() {
 
   return (
     <>
-      <div className="card">
-        <div className="card-header">📥 下载 Mod</div>
-        <div className="form-row">
-          <input
-            type="text"
-            data-testid="field-mod-input"
-            placeholder="Mod ID 或 Workshop 链接，多个用逗号分隔"
-            aria-label="Mod ID 或 Workshop 链接"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") handleDownload();
-            }}
-          />
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="action-download"
-            disabled={running}
-            onClick={handleDownload}
-          >
-            {running ? "下载中..." : "下载"}
-          </button>
-        </div>
-        <label className="check-label" style={{ marginTop: 8 }}>
+      <header className="panel__head">
+        <h2 className="panel__title">
+          下载 Mod
+          <span className="panel__subtitle">批量顺序下载 · 实时日志</span>
+        </h2>
+      </header>
+
+      <div className="toolbar">
+        <input
+          type="text"
+          className="input pa-download-input"
+          data-testid="field-mod-input"
+          placeholder="Mod ID 或 Workshop 链接，多个用逗号分隔"
+          aria-label="Mod ID 或 Workshop 链接"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") handleDownload();
+          }}
+        />
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-testid="action-download"
+          disabled={running}
+          onClick={handleDownload}
+        >
+          {running ? "下载中..." : "下载"}
+        </button>
+        <label className="check-label">
           <input
             type="checkbox"
             data-testid="field-force-download"
@@ -253,73 +265,49 @@ export function DownloadPanel() {
           />{" "}
           覆盖已存在的 mod
         </label>
-
-        <div
-          data-testid="status-dependency-preview"
-          style={{ marginTop: 8, fontSize: 12 }}
-        >
-          {depsLoading ? (
-            <span style={{ fontSize: 11, color: "var(--gray-text)" }}>查询依赖中...</span>
-          ) : depEntries.length === 0 ? (
-            deps ? (
-              <span style={{ fontSize: 11, color: "var(--gray-text)" }}>未检测到依赖关系</span>
-            ) : null
-          ) : (
-            <>
-              <div style={{ marginBottom: 4 }}>
-                {missingCount > 0 ? (
-                  <span style={{ color: "var(--yellow)", fontSize: 11 }}>
-                    ⚠ {missingCount} 个依赖缺失，下载时将自动安装
-                  </span>
-                ) : installedCount > 0 ? (
-                  <span style={{ color: "var(--green)", fontSize: 11 }}>
-                    ✓ {installedCount} 个依赖已安装
-                  </span>
-                ) : null}
-              </div>
-              {depEntries.map(([modId, list]) => (
-                <div key={modId}>
-                  <div style={{ marginBottom: 6 }}>
-                    <strong style={{ fontSize: 11 }}>{modId}</strong>
-                    <span
-                      style={{ fontSize: 10, color: "var(--gray-text)", marginLeft: 4 }}
-                    >
-                      {list.length} 个依赖
-                    </span>
-                  </div>
-                  {list.map((dep, index) => (
-                    <div
-                      className="dep-item"
-                      key={`${dep.id ?? index}-${index}`}
-                      style={{ fontSize: 11, padding: "2px 0 2px 12px" }}
-                    >
-                      <span style={{ color: dep.installed ? "var(--green)" : "var(--yellow)" }}>
-                        {dep.installed ? "✓" : "⚠"}
-                      </span>{" "}
-                      <span>{dep.name}</span>
-                      <span
-                        style={{ color: "var(--gray-text)", fontSize: 10, marginLeft: 4 }}
-                      >
-                        {dep.id}
-                      </span>
-                      {dep.installed ? null : (
-                        <span style={{ color: "var(--red)", fontSize: 10 }}>未安装</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </>
-          )}
-        </div>
       </div>
 
-      <div
-        className="card"
-        style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto", minHeight: 0 }}
-      >
-        <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>📋 下载日志</span>
+      <div className="pa-dep-preview" data-testid="status-dependency-preview">
+        {depsLoading ? (
+          <span className="muted pa-dep-summary">查询依赖中...</span>
+        ) : depEntries.length === 0 ? (
+          deps ? <span className="muted pa-dep-summary">未检测到依赖关系</span> : null
+        ) : (
+          <>
+            <div className="pa-dep-summary">
+              {missingCount > 0 ? (
+                <span className="pa-text-warn">⚠ {missingCount} 个依赖缺失，下载时将自动安装</span>
+              ) : installedCount > 0 ? (
+                <span className="text-success">✓ {installedCount} 个依赖已安装</span>
+              ) : null}
+            </div>
+            {depEntries.map(([modId, list]) => (
+              <div className="pa-dep-group" key={modId}>
+                <div className="pa-dep-group__head">
+                  <strong>{modId}</strong>
+                  <span className="muted">{list.length} 个依赖</span>
+                </div>
+                {list.map((dep, index) => (
+                  <div className="pa-dep-item" key={`${dep.id ?? index}-${index}`}>
+                    <span className={dep.installed ? "text-success" : "pa-text-warn"}>
+                      {dep.installed ? "✓" : "⚠"}
+                    </span>{" "}
+                    <span>{dep.name}</span>
+                    <span className="muted pa-dep-item__id">{dep.id}</span>
+                    {dep.installed ? null : (
+                      <span className="badge badge--danger">未安装</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+
+      <section className="pa-section pa-panel-fill pa-download-log">
+        <div className="pa-section__head">
+          <span className="section-title">下载日志</span>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -331,26 +319,16 @@ export function DownloadPanel() {
         </div>
 
         {currentId ? (
-          <div
-            data-testid="status-download-progress"
-            style={{ padding: "0 16px 8px" }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: 12,
-                marginBottom: 4,
-              }}
-            >
-              <span>下载进度</span>
-              <span data-testid="status-download-current" style={{ color: "var(--gray-text)" }}>
+          <div className="pa-progress" data-testid="status-download-progress">
+            <div className="pa-progress__head">
+              <span className="muted">下载进度</span>
+              <span className="mono muted" data-testid="status-download-current">
                 {currentId} {progress.toFixed(1)}%
               </span>
             </div>
-            <div className="queue-bar">
+            <div className="pa-progress__track">
               <div
-                className="queue-bar-inner"
+                className="pa-progress__fill"
                 data-testid="status-download-progress-bar"
                 style={{ width: `${Math.min(100, progress)}%` }}
               />
@@ -359,20 +337,23 @@ export function DownloadPanel() {
         ) : null}
 
         {channelError && !streaming ? (
-          <div className="status-banner" data-testid="status-download-error" role="alert">
+          <div
+            className="pa-status-banner pa-status-banner--danger"
+            data-testid="status-download-error"
+            role="alert"
+          >
             {channelError}
           </div>
         ) : null}
 
-        <div className="log-console" data-testid="list-log">
+        <div className="pa-log-console" data-testid="list-log">
           {logLines.map((line, index) => (
-            <span key={index} style={{ color: lineColor(line) }}>
+            <div className="pa-log-line" key={index} data-level={lineLevel(line)}>
               {line}
-              {"\n"}
-            </span>
+            </div>
           ))}
         </div>
-      </div>
+      </section>
     </>
   );
 }

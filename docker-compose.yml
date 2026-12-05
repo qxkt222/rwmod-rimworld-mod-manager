@@ -6,7 +6,9 @@ services:
     image: rwmod:latest
     container_name: rwmod
     ports:
-      - "8000:8000"
+      # Host 8001 matches the CLI default; the container listens on 8000.
+      # Visit http://localhost:8001. Change only the left-hand side to remap.
+      - "8001:8000"
     volumes:
       # Built-in SteamCMD (host directory; SteamCMD writes logs/, steamapps/
       # and appcache/ here, so it must stay writable — no :ro)

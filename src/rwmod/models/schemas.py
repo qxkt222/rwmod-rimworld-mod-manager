@@ -12,7 +12,7 @@ casually: a field made required turns an existing 400 into a 422.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -268,6 +268,48 @@ class DownloadStatsResponse(OpenModel):
     total: int = 0
     success: int = 0
     failed: int = 0
+
+
+# ── events (bottom console) ────────────────────────────────────────
+
+EventLevel = Literal["info", "success", "warn", "error"]
+EventCategory = Literal["notify", "queue", "update", "download", "connection", "history", "system"]
+
+
+class EventItem(OpenModel):
+    """One persisted console event (GET /api/events, POST /api/events)."""
+
+    id: int
+    ts: str
+    level: str
+    category: str
+    message: str
+    detail: str = ""
+
+
+class EventCreateRequest(BaseModel):
+    """POST /api/events body. Level/category are closed sets; the text fields
+    carry the contract's length caps so a bad body fails with 422."""
+
+    level: EventLevel
+    category: EventCategory
+    message: str = Field(min_length=1, max_length=500)
+    detail: str = Field(default="", max_length=4000)
+
+
+class EventListResponse(OpenModel):
+    items: list[EventItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class EventCreateResponse(OpenModel):
+    ok: bool = True
+    item: EventItem
+
+
+class EventClearResponse(OpenModel):
+    ok: bool = True
+    deleted: int = 0
 
 
 # ── backups ────────────────────────────────────────────────────────

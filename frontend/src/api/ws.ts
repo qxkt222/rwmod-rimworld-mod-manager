@@ -8,6 +8,7 @@
  * the badge numbers are live.
  */
 import { bump } from "../store/bus";
+import { appendEvent } from "../store/events";
 import { useQueueStore } from "../store/queue";
 import { notify } from "../store/ui";
 import { useUpdatesStore } from "../store/updates";
@@ -47,24 +48,63 @@ export function dispatchWSMessage(msg: WSMessage): void {
       // Align state that changed while the socket was down.
       void queue.refresh();
       void updates.refreshStatus();
+      appendEvent("success", "connection", "实时通道已连接");
       break;
     case "disconnected":
       queue.setWsState("disconnected");
+      appendEvent("warn", "connection", "实时通道已断开，正在重连");
       break;
     case "queue_update":
+      logQueueTransitions(queue.items, msg.items ?? []);
       queue.setItems(msg.items ?? []);
       break;
     case "update_notification": {
       const items = msg.updates ?? [];
       updates.markOutdated(items);
       const count = msg.count ?? items.length;
-      if (count > 0) notify.info(`发现 ${count} 个更新`);
+      if (count > 0) notify.info(`发现 ${count} 个更新`, { category: "update" });
       bump("updates");
       bump("dashboard");
       break;
     }
     default:
       break;
+  }
+}
+
+/**
+ * Diff two queue snapshots and write one summary row per state change.
+ * Per-item rows would flood the console when a 50-mod queue finishes at once.
+ */
+function logQueueTransitions(previous: QueueItem[], next: QueueItem[]): void {
+  if (previous.length === 0 && next.length > 0) {
+    appendEvent("info", "queue", `队列已加入 ${next.length} 个任务`);
+  }
+
+  const before = new Map(previous.map((item) => [item.id, item.status]));
+  const finished: string[] = [];
+  const failed: string[] = [];
+
+  for (const item of next) {
+    const was = before.get(item.id);
+    if (was === item.status) continue;
+    if (item.status === "done" || item.status === "success") {
+      finished.push(item.name ?? item.id);
+    } else if (item.status === "failed") {
+      failed.push(item.name ?? item.id);
+    }
+  }
+
+  if (finished.length > 0) {
+    appendEvent(
+      "success",
+      "queue",
+      `下载完成 ${finished.length} 个任务`,
+      finished.join("\n"),
+    );
+  }
+  if (failed.length > 0) {
+    appendEvent("error", "queue", `下载失败 ${failed.length} 个任务`, failed.join("\n"));
   }
 }
 

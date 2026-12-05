@@ -15,6 +15,7 @@ import { useRef, useState } from "react";
 
 import { toMessage } from "../api/client";
 import { LoadingState } from "../components/LoadingState";
+import { appendEvent } from "../store/events";
 import { useQueueStore } from "../store/queue";
 import { useRimsortStore } from "../store/rimsort";
 import { notify } from "../store/ui";
@@ -59,6 +60,14 @@ export function RimsortPanel() {
   const compareUploaded = async (file: File) => {
     try {
       await useRimsortStore.getState().compareFile(file);
+      const result = useRimsortStore.getState().compare;
+      if (result && !result.error) {
+        appendEvent(
+          "info",
+          "system",
+          `ModsConfig.xml 对比完成：${result.missing?.length ?? 0} 个缺失`,
+        );
+      }
     } catch (error) {
       notify.error(`对比失败: ${toMessage(error)}`);
     }
@@ -72,6 +81,17 @@ export function RimsortPanel() {
   const handleOrderCheck = async () => {
     try {
       await useRimsortStore.getState().checkOrder();
+      const result = useRimsortStore.getState().order;
+      if (result) {
+        const issues = result.issues ?? [];
+        appendEvent(
+          "info",
+          "system",
+          `加载顺序分析完成：${issues.filter((issue) => issue.severity === "error").length} 错误 · ${
+            issues.filter((issue) => issue.severity === "warn").length
+          } 警告`,
+        );
+      }
     } catch (error) {
       notify.error(`检查失败: ${toMessage(error)}`);
     }
@@ -97,9 +117,21 @@ export function RimsortPanel() {
 
   return (
     <>
-      <div className="card">
-        <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>📐 RimSort 集成</span>
+      <header className="panel__head">
+        <div className="panel__title">
+          RimSort 集成
+          <span className="panel__subtitle">ModsConfig.xml · 对比 · 排序</span>
+        </div>
+        <div className="panel__actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="action-rimsort-order"
+            disabled={orderStatus === "loading"}
+            onClick={() => void handleOrderCheck()}
+          >
+            {orderStatus === "loading" ? "检查中..." : "分析排序"}
+          </button>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -107,35 +139,28 @@ export function RimsortPanel() {
             disabled={generateStatus === "loading"}
             onClick={() => void handleGenerate()}
           >
-            📄 生成 ModsConfig.xml
+            生成 ModsConfig.xml
           </button>
         </div>
-        <div style={{ fontSize: 12, color: "var(--gray-text)" }}>
+      </header>
+
+      <section className="pane">
+        <p className="muted pane__hint">
           从当前已安装 Mod 生成可直接导入 RimWorld 的 ModsConfig.xml。
-        </div>
+        </p>
         {xml ? (
-          <pre
-            data-testid="status-rimsort-output"
-            style={{
-              maxHeight: 240,
-              overflowY: "auto",
-              fontSize: 11,
-              background: "var(--surface)",
-              borderRadius: 4,
-              padding: 8,
-              marginTop: 8,
-            }}
-          >
+          <pre className="code-block" data-testid="status-rimsort-output">
             {xml}
           </pre>
         ) : null}
-      </div>
+      </section>
 
-      <div className="card">
-        <div className="card-header">📋 对比 ModsConfig.xml</div>
+      <section className="pane">
+        <div className="section-title">对比 ModsConfig.xml</div>
         <label
-          className={`file-drop${dragOver ? " drag-over" : ""}`}
+          className="file-drop"
           data-testid="dropzone-rimsort"
+          data-drag={dragOver ? "true" : "false"}
           onDragOver={(event) => {
             event.preventDefault();
             setDragOver(true);
@@ -151,7 +176,7 @@ export function RimsortPanel() {
             }
           }}
         >
-          <div>拖拽 ModsConfig.xml 到此处，或点击选择</div>
+          <span>拖拽 ModsConfig.xml 到此处，或点击选择</span>
           <input
             ref={fileRef}
             type="file"
@@ -161,10 +186,7 @@ export function RimsortPanel() {
           />
         </label>
 
-        <div
-          data-testid="status-rimsort-compare"
-          style={{ fontSize: 12, color: "var(--gray-text)", marginTop: 8 }}
-        >
+        <div className="pane__result" data-testid="status-rimsort-compare">
           {compareStatus === "loading" ? (
             <LoadingState message="正在对比..." testid="status-rimsort-compare-loading" />
           ) : compareStatus === "error" ? (
@@ -173,165 +195,123 @@ export function RimsortPanel() {
             <span className="text-error">解析失败: {compare.error}</span>
           ) : compare ? (
             <>
-              <div style={{ marginBottom: 12, fontSize: 14 }}>
-                <b>对比结果</b>
-                <span style={{ color: "var(--gray-text)", marginLeft: 12 }}>
+              <div className="rs-summary">
+                <span className="rs-summary__title">对比结果</span>
+                <span className="muted">
                   配置中有 {compare.total_in_config ?? 0} 个 Mod
                 </span>
               </div>
-              <div
-                style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}
-              >
-                <span style={{ color: "var(--green)" }}>✅ 已安装 {installed.length}</span>
-                <span style={{ color: "var(--red)" }}>❌ 缺失 {missing.length}</span>
-                <span style={{ color: "var(--yellow)" }}>⚠ 额外 {extra.length}</span>
+              <div className="rs-counts">
+                <span className="badge badge--success">✅ 已安装 {installed.length}</span>
+                <span className="badge badge--danger">❌ 缺失 {missing.length}</span>
+                <span className="badge badge--warn">⚠ 额外 {extra.length}</span>
               </div>
               {missing.length > 0 ? (
-                <div style={{ marginTop: 8 }}>
-                  <div style={{ fontWeight: 600, fontSize: 12, color: "var(--red)" }}>
-                    缺失的 Mod ({missing.length})
-                  </div>
-                  {missing.map((packageId, index) => {
-                    const detail = compare.missing_details?.[index];
-                    const workshopId = detail?.workshop_id ?? "";
-                    return (
-                      <div className="mod-row" key={`${packageId}-${index}`}>
-                        <div
-                          className="mod-icon"
-                          style={{ background: "var(--red)", color: "#fff" }}
-                        >
-                          ❌
-                        </div>
-                        <div className="mod-info">
-                          <div className="mod-name">{packageId}</div>
+                <div className="rs-group">
+                  <div className="section-title">缺失的 Mod ({missing.length})</div>
+                  <div className="list">
+                    {missing.map((packageId, index) => {
+                      const detail = compare.missing_details?.[index];
+                      const workshopId = detail?.workshop_id ?? "";
+                      return (
+                        <div className="list-row" key={`${packageId}-${index}`}>
+                          <div className="list-row__main">{packageId}</div>
                           {workshopId ? (
-                            <div className="mod-meta">Workshop {workshopId}</div>
+                            <span className="list-row__meta">Workshop {workshopId}</span>
                           ) : null}
+                          {workshopId ? (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              data-testid={`action-missing-queue-${workshopId}`}
+                              onClick={() => void addMissingToQueue(workshopId)}
+                            >
+                              加入队列
+                            </button>
+                          ) : (
+                            <span className="muted rs-note">无法解析 Workshop ID</span>
+                          )}
                         </div>
-                        {workshopId ? (
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            data-testid={`action-missing-queue-${workshopId}`}
-                            onClick={() => void addMissingToQueue(workshopId)}
-                          >
-                            ⬇ 加入队列
-                          </button>
-                        ) : (
-                          <span style={{ color: "var(--gray-text)", fontSize: 11 }}>
-                            无法解析 Workshop ID
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               ) : null}
               {extra.length > 0 ? (
-                <div style={{ marginTop: 8 }}>
-                  <div style={{ fontWeight: 600, fontSize: 12, color: "var(--yellow)" }}>
-                    额外安装的 Mod ({extra.length})
+                <div className="rs-group">
+                  <div className="section-title">额外安装的 Mod ({extra.length})</div>
+                  <div className="list">
+                    {extra.map((packageId) => (
+                      <div className="list-row" key={packageId}>
+                        <div className="list-row__main">{packageId}</div>
+                        <span className="badge badge--warn">额外</span>
+                      </div>
+                    ))}
                   </div>
-                  {extra.map((packageId) => (
-                    <div className="mod-row" key={packageId}>
-                      <div
-                        className="mod-icon"
-                        style={{ background: "var(--yellow)", color: "#fff" }}
-                      >
-                        ⚠
-                      </div>
-                      <div className="mod-info">
-                        <div className="mod-name">{packageId}</div>
-                      </div>
-                    </div>
-                  ))}
                 </div>
               ) : null}
             </>
           ) : null}
         </div>
-      </div>
+      </section>
 
-      <div className="card">
-        <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>🔍 排序分析</span>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            data-testid="action-rimsort-order"
-            disabled={orderStatus === "loading"}
-            onClick={() => void handleOrderCheck()}
-          >
-            {orderStatus === "loading" ? "⏳ 检查中..." : "🔍 分析排序"}
-          </button>
-        </div>
-        <div
-          data-testid="status-rimsort-order"
-          style={{ fontSize: 12, color: "var(--gray-text)" }}
-        >
+      <section className="pane">
+        <div className="section-title">排序分析</div>
+        <div className="pane__result" data-testid="status-rimsort-order">
           {orderStatus === "loading" ? (
             <LoadingState message="正在分析加载顺序..." testid="status-rimsort-order-loading" />
           ) : orderStatus === "error" ? (
             <span className="text-error">检查失败: {orderError ?? ""}</span>
           ) : order ? (
             <>
-              <div style={{ marginBottom: 12, fontSize: 14 }}>
-                <b>📐 排序分析</b>
-                <span style={{ color: "var(--gray-text)", marginLeft: 8 }}>
-                  {order.total_mods ?? 0} 个 Mod
-                </span>
+              <div className="rs-summary">
+                <span className="rs-summary__title">排序分析</span>
+                <span className="muted">{order.total_mods ?? 0} 个 Mod</span>
               </div>
-              <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
-                <span style={{ color: errorCount ? "var(--red)" : "var(--green)" }}>
+              <div className="rs-counts">
+                <span
+                  className={`badge ${errorCount ? "badge--danger" : "badge--success"}`}
+                >
                   {errorCount ? `🔴 ${errorCount} 错误` : "✅ 无错误"}
                 </span>
-                <span style={{ color: warnCount ? "var(--yellow)" : "var(--green)" }}>
-                  {warnCount ? `🟡 ${warnCount} 警告` : ""}
-                </span>
+                {warnCount ? (
+                  <span className="badge badge--warn">🟡 {warnCount} 警告</span>
+                ) : null}
                 {!errorCount && !warnCount ? (
-                  <span style={{ color: "var(--green)" }}>排序看起来不错！</span>
+                  <span className="badge badge--success">排序看起来不错！</span>
                 ) : null}
               </div>
               {issues.length ? (
-                issues.map((issue, index) => (
-                  <div
-                    key={`${issue.severity}-${index}`}
-                    style={{
-                      padding: "6px 8px",
-                      margin: "4px 0",
-                      fontSize: 12,
-                      borderLeft: `3px solid ${
-                        issue.severity === "error" ? "var(--red)" : "var(--yellow)"
-                      }`,
-                    }}
-                  >
-                    <span style={{ marginRight: 4 }}>{severityIcon[issue.severity] ?? ""}</span>
-                    {issue.message}
-                  </div>
-                ))
+                <div className="rs-issues">
+                  {issues.map((issue, index) => (
+                    <div
+                      className="issue-row"
+                      key={`${issue.severity}-${index}`}
+                      data-severity={issue.severity === "error" ? "error" : "warn"}
+                    >
+                      <span aria-hidden="true">{severityIcon[issue.severity] ?? ""}</span>
+                      <span>{issue.message}</span>
+                    </div>
+                  ))}
+                </div>
               ) : (
-                <span style={{ color: "var(--green)" }}>✅ 未发现排序问题</span>
+                <span className="text-success">✅ 未发现排序问题</span>
               )}
-              <div style={{ marginTop: 12, fontSize: 11, color: "var(--gray-text)" }}>
+              <p className="muted pane__hint pane__hint--footer">
                 💡 基于社区规则检测：Harmony 位置、Core/DLC 顺序、已知冲突、重复项。
                 <br />
                 更详细的排序分析请使用{" "}
-                <a
-                  href="https://github.com/rimpy-custom/RimPy"
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  style={{ color: "var(--blue)" }}
-                >
+                <a href="https://github.com/rimpy-custom/RimPy" target="_blank" rel="noreferrer noopener">
                   RimPy Mod Manager
                 </a>
                 。
-              </div>
+              </p>
             </>
           ) : (
-            <span>点击「分析排序」检测常见问题</span>
+            <span className="muted">点击「分析排序」检测常见问题</span>
           )}
         </div>
-      </div>
+      </section>
     </>
   );
 }

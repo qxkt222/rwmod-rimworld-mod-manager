@@ -15,6 +15,12 @@ import type {
   CheckUpdatesResult,
   ConfigData,
   DashboardData,
+  EventCategory,
+  EventClearResponse,
+  EventCreateResponse,
+  EventLevel,
+  EventsResponse,
+  HistoryItem,
   InstanceData,
   ModCompatibility,
   ModEntry,
@@ -236,6 +242,22 @@ export const api = {
   runAutoUpdate: () => apiRequest("post", "/api/auto-update/run") as Promise<AutoUpdateResult>,
   getAutoUpdateStatus: () =>
     apiRequest("get", "/api/auto-update/status") as Promise<AutoUpdateStatus>,
+
+  // events (bottom console)
+  listEvents: (limit = 200) =>
+    apiRequest("get", "/api/events", { query: { limit } }) as Promise<EventsResponse>,
+  createEvent: (body: {
+    level: EventLevel;
+    category: EventCategory;
+    message: string;
+    detail?: string;
+  }) => apiRequest("post", "/api/events", { body }) as Promise<EventCreateResponse>,
+  clearEvents: () =>
+    apiRequest("post", "/api/events/clear") as Promise<EventClearResponse>,
+  getHistory: (limit = 20) =>
+    apiRequest("get", "/api/history", { query: { limit } }) as Promise<{
+      items?: HistoryItem[];
+    }>,
 } as const;
 
 export type UpdateRow = UpdateItem;

@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { request, toMessage } from "../api/client";
 import { bump } from "../store/bus";
+import { appendEvent } from "../store/events";
 import { useModsStore } from "../store/mods";
 import { useQueueStore } from "../store/queue";
 import { useTransferStore } from "../store/transfer";
@@ -30,11 +31,11 @@ interface CollectionPreview {
   failed_count?: number;
 }
 
-function lineColor(line: string): string | undefined {
-  if (line.includes("✗") || line.includes("失败")) return "#f7768e";
-  if (line.includes("⚠") || line.includes("🟡")) return "#e0af68";
-  if (line.includes("✓") || line.includes("✅") || line.includes("🟢")) return "#9ece6a";
-  if (line.includes("🔵") || line.includes("正在")) return "#7aa2f7";
+function lineLevel(line: string): "error" | "warn" | "success" | "info" | undefined {
+  if (line.includes("✗") || line.includes("失败")) return "error";
+  if (line.includes("⚠") || line.includes("🟡")) return "warn";
+  if (line.includes("✓") || line.includes("✅") || line.includes("🟢")) return "success";
+  if (line.includes("🔵") || line.includes("正在")) return "info";
   return undefined;
 }
 
@@ -101,6 +102,7 @@ export function CollectionPanel() {
       setPreviewLines(rows);
     } catch (error) {
       setPreviewLines([`预览失败: ${toMessage(error)}`]);
+      appendEvent("error", "download", `合集预览失败: ${toMessage(error)}`);
     } finally {
       setPreviewing(false);
     }
@@ -114,6 +116,7 @@ export function CollectionPanel() {
     // download stream (the legacy "double stream" bug).
     useTransferStore.getState().closeStream("download");
     useTransferStore.getState().closeStream("import");
+    appendEvent("info", "download", `开始下载合集 ${collectionId}`);
     useTransferStore
       .getState()
       .startStream(
@@ -127,41 +130,45 @@ export function CollectionPanel() {
 
   return (
     <>
-      <div className="card">
-        <div className="card-header">📦 下载 Steam 合集</div>
-        <div className="form-row">
-          <input
-            type="text"
-            data-testid="field-collection-input"
-            placeholder="Steam 合集 ID（如 3721899704）"
-            aria-label="Steam 合集 ID"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") download();
-            }}
-          />
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="action-collection-preview"
-            style={{ marginRight: 4 }}
-            disabled={previewing}
-            onClick={() => void preview()}
-          >
-            {previewing ? "预览中..." : "预览"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="action-collection-download"
-            disabled={streaming}
-            onClick={download}
-          >
-            下载合集
-          </button>
-        </div>
-        <label className="check-label" style={{ marginTop: 8 }}>
+      <header className="panel__head">
+        <h2 className="panel__title">
+          下载合集
+          <span className="panel__subtitle">Steam 合集预览 · 批量下载</span>
+        </h2>
+      </header>
+
+      <div className="toolbar">
+        <input
+          type="text"
+          className="input pa-download-input"
+          data-testid="field-collection-input"
+          placeholder="Steam 合集 ID（如 3721899704）"
+          aria-label="Steam 合集 ID"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") download();
+          }}
+        />
+        <button
+          type="button"
+          className="btn btn-ghost"
+          data-testid="action-collection-preview"
+          disabled={previewing}
+          onClick={() => void preview()}
+        >
+          {previewing ? "预览中..." : "预览"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-testid="action-collection-download"
+          disabled={streaming}
+          onClick={download}
+        >
+          下载合集
+        </button>
+        <label className="check-label">
           <input
             type="checkbox"
             data-testid="field-force-collection"
@@ -172,51 +179,45 @@ export function CollectionPanel() {
         </label>
       </div>
 
-      <div
-        className="card"
-        style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto", minHeight: 0 }}
-      >
-        <div className="card-header">📋 日志</div>
+      <section className="pa-section pa-panel-fill pa-download-log">
+        <div className="pa-section__head">
+          <span className="section-title">日志</span>
+        </div>
         {showProgress ? (
-          <div data-testid="status-collection-progress" style={{ padding: "8px 16px 0" }}>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: 12,
-                marginBottom: 4,
-              }}
-            >
-              <span>合集下载进度</span>
-              <span data-testid="status-collection-progress-count" style={{ color: "var(--gray-text)" }}>
+          <div className="pa-progress" data-testid="status-collection-progress">
+            <div className="pa-progress__head">
+              <span className="muted">合集下载进度</span>
+              <span
+                className="mono muted"
+                data-testid="status-collection-progress-count"
+              >
                 {streaming ? `${Math.round(progress)}%` : "完成"}
               </span>
             </div>
-            <div className="queue-bar">
+            <div className="pa-progress__track">
               <div
-                className="queue-bar-inner"
+                className="pa-progress__fill"
                 data-testid="status-collection-progress-bar"
                 style={{ width: `${Math.min(100, progress)}%` }}
               />
             </div>
             <div
+              className="muted pa-progress__note"
               data-testid="status-collection-current"
-              style={{ fontSize: 11, color: "var(--gray-text)", marginTop: 4 }}
             >
               {streaming ? "下载中…" : ""}
             </div>
           </div>
         ) : null}
 
-        <div className="log-console" data-testid="list-collection-log">
+        <div className="pa-log-console" data-testid="list-collection-log">
           {visibleLines.map((line, index) => (
-            <span key={index} style={{ color: lineColor(line) }}>
+            <div className="pa-log-line" key={index} data-level={lineLevel(line)}>
               {line}
-              {"\n"}
-            </span>
+            </div>
           ))}
         </div>
-      </div>
+      </section>
     </>
   );
 }

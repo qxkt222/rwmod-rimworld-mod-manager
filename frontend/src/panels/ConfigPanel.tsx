@@ -41,14 +41,6 @@ const EMPTY_FORM: ConfigForm = {
   backup_dir: "",
 };
 
-const rowStyle = {
-  display: "flex",
-  gap: 8,
-  alignItems: "center",
-  padding: "6px 0",
-  borderBottom: "1px solid var(--border)",
-} as const;
-
 export function ConfigPanel() {
   const config = useConfigStore((state) => state.config);
   const instances = useConfigStore((state) => state.instances);
@@ -163,14 +155,14 @@ export function ConfigPanel() {
   };
 
   const onExport = async () => {
-    setTransferStatus("⏳ 正在导出...");
+    setTransferStatus("正在导出...");
     try {
       await exportBundle(includeBackups, includeSecrets);
-      setTransferStatus("✅ 导出完成");
+      setTransferStatus("导出完成");
       notify.success("导出完成");
     } catch (exportError) {
       const message = toMessage(exportError);
-      setTransferStatus(`❌ 导出失败: ${message}`);
+      setTransferStatus(`导出失败: ${message}`);
       notify.error(`导出失败: ${message}`);
     }
   };
@@ -178,157 +170,181 @@ export function ConfigPanel() {
   const onImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    setTransferStatus("⏳ 正在导入...");
+    setTransferStatus("正在导入...");
     try {
       const message = await importBundle(file);
-      setTransferStatus(`✅ ${message}`);
+      setTransferStatus(message);
       notify.success(message);
       refresh();
       void checkSteamcmd();
     } catch (importError) {
       const message = toMessage(importError);
-      setTransferStatus(`❌ 导入失败: ${message}`);
+      setTransferStatus(`导入失败: ${message}`);
       notify.error(`导入失败: ${message}`);
     } finally {
       event.target.value = "";
     }
   };
 
-  const verifyIcon = (ok: boolean) => (ok ? "✅" : "❌ 未找到");
-
   return (
     <>
-      <div className="card">
-        <div className="card-header">🗂 游戏实例</div>
-        <div
-          data-testid="list-instances"
-          style={{ fontSize: 12, color: "var(--gray-text)", marginBottom: 10 }}
-        >
-          {status === "loading" && instances.length === 0
-            ? "加载中..."
-            : instances.length === 0
-              ? "没有配置实例"
-              : instances.map((instance) => {
-                  const isActive = instance.id === activeInstanceId;
-                  return (
-                    <div
-                      key={instance.id}
-                      data-testid={`item-instance-${instance.id}`}
-                      style={rowStyle}
-                    >
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div>
-                          {isActive ? "✅ " : ""}
-                          <strong>{instance.name}</strong> <code>{instance.id}</code>
-                        </div>
-                        <div
-                          style={{
-                            color: "var(--gray-text)",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          Mods: {instance.mods_dir}
-                        </div>
-                      </div>
-                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                        {isActive ? (
-                          <span style={{ color: "var(--green)", fontSize: 12 }}>当前实例</span>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              data-testid={`action-instance-activate-${instance.id}`}
-                              onClick={() => void onActivate(instance)}
-                            >
-                              切换
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              data-testid={`action-instance-delete-${instance.id}`}
-                              onClick={() => setDeleteTarget(instance)}
-                            >
-                              删除
-                            </button>
-                          </>
-                        )}
-                      </div>
+      <header className="panel__head">
+        <div className="panel__title">
+          配置
+          <span className="panel__subtitle">路径 · 实例 · 迁移</span>
+        </div>
+        <div className="panel__actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            data-testid="action-check-steamcmd"
+            onClick={() => void checkSteamcmd()}
+          >
+            检测 SteamCMD
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-testid="action-save-config"
+            onClick={() => void onSave()}
+          >
+            保存
+          </button>
+        </div>
+      </header>
+
+      <section className="pane">
+        <div className="section-title">游戏实例</div>
+        <div className="list" data-testid="list-instances">
+          {status === "loading" && instances.length === 0 ? (
+            <LoadingState message="加载中..." testid="status-instances-loading" />
+          ) : instances.length === 0 ? (
+            <div className="pane__note muted">没有配置实例</div>
+          ) : (
+            instances.map((instance) => {
+              const isActive = instance.id === activeInstanceId;
+              return (
+                <div
+                  className="list-row"
+                  key={instance.id}
+                  data-testid={`item-instance-${instance.id}`}
+                >
+                  <div className="list-row__main">
+                    <div className="row-title">{instance.name}</div>
+                    <div className="list-row__meta row-meta">
+                      <span className="mono">{instance.id}</span>
+                      <span className="row-meta__path">Mods: {instance.mods_dir}</span>
                     </div>
-                  );
-                })}
+                  </div>
+                  <div className="row-actions">
+                    {isActive ? (
+                      <span className="badge badge--success">当前实例</span>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          data-testid={`action-instance-activate-${instance.id}`}
+                          onClick={() => void onActivate(instance)}
+                        >
+                          切换
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          data-testid={`action-instance-delete-${instance.id}`}
+                          onClick={() => setDeleteTarget(instance)}
+                        >
+                          删除
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
 
-        <div style={{ fontSize: 12, color: "var(--gray-text)", marginBottom: 6 }}>
-          新增实例（路径需为绝对路径）
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <div className="form-group">
-            <label>
-              名称
-              <input
-                data-testid="field-new-instance-name"
-                type="text"
-                placeholder="例如：测试环境"
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="form-group">
-            <label>
-              Mods 目录
-              <input
-                data-testid="field-new-instance-mods"
-                type="text"
-                placeholder="D:/RimWorld2/Mods"
-                value={newMods}
-                onChange={(event) => setNewMods(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="form-group">
-            <label>
-              游戏目录
-              <input
-                data-testid="field-new-instance-rimworld"
-                type="text"
-                placeholder="D:/RimWorld2"
-                value={newRimworld}
-                onChange={(event) => setNewRimworld(event.target.value)}
-              />
-            </label>
-          </div>
+        <div className="form-row form-row--fields instance-form">
+          <label className="field">
+            <span className="field__label">名称</span>
+            <input
+              data-testid="field-new-instance-name"
+              type="text"
+              placeholder="例如：测试环境"
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">Mods 目录</span>
+            <input
+              data-testid="field-new-instance-mods"
+              type="text"
+              placeholder="D:/RimWorld2/Mods"
+              value={newMods}
+              onChange={(event) => setNewMods(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">游戏目录</span>
+            <input
+              data-testid="field-new-instance-rimworld"
+              type="text"
+              placeholder="D:/RimWorld2"
+              value={newRimworld}
+              onChange={(event) => setNewRimworld(event.target.value)}
+            />
+          </label>
           <button
             type="button"
             className="btn btn-ghost"
             data-testid="action-add-instance"
             onClick={() => void onCreateInstance()}
           >
-            ➕ 新建实例
+            新建实例
           </button>
         </div>
-      </div>
+        <p className="muted pane__hint">新增实例时路径需为绝对路径。</p>
+      </section>
 
-      <div className="card">
-        <div className="card-header">⚙ 配置</div>
-        <div
-          data-testid="status-config"
-          style={{ fontSize: 12, color: "var(--gray-text)", marginBottom: 12 }}
-        >
+      <section className="pane">
+        <div className="section-title">路径配置</div>
+        <div className="pane__result" data-testid="status-config">
           {config ? (
-            <>
-              <div>
-                SteamCMD: {config.steamcmd_path} {verifyIcon(Boolean(config.steamcmd_exists))}
+            <div className="kv-list">
+              <div className="kv">
+                <span className="kv__key">SteamCMD:</span>
+                <span className="kv__value mono">{config.steamcmd_path}</span>
+                <span
+                  className={`badge ${
+                    config.steamcmd_exists ? "badge--success" : "badge--danger"
+                  }`}
+                >
+                  {config.steamcmd_exists ? "已找到" : "未找到"}
+                </span>
               </div>
-              <div>
-                Mods 目录: {config.mods_dir} {verifyIcon(Boolean(config.mods_dir_exists))}
+              <div className="kv">
+                <span className="kv__key">Mods 目录:</span>
+                <span className="kv__value mono">{config.mods_dir}</span>
+                <span
+                  className={`badge ${
+                    config.mods_dir_exists ? "badge--success" : "badge--danger"
+                  }`}
+                >
+                  {config.mods_dir_exists ? "已找到" : "未找到"}
+                </span>
               </div>
-              <div>游戏目录: {config.rimworld_dir}</div>
-              <div>备份目录: {config.backup_dir || "未设置"}</div>
-            </>
+              <div className="kv">
+                <span className="kv__key">游戏目录:</span>
+                <span className="kv__value mono">{config.rimworld_dir}</span>
+              </div>
+              <div className="kv">
+                <span className="kv__key">备份目录:</span>
+                <span className="kv__value mono">{config.backup_dir || "未设置"}</span>
+              </div>
+            </div>
           ) : status === "error" ? (
             <ErrorState
               message={`加载失败: ${error ?? "未知错误"}`}
@@ -340,9 +356,9 @@ export function ConfigPanel() {
           )}
         </div>
 
-        <div className="form-group">
-          <label>
-            SteamCMD 路径
+        <div className="form-grid">
+          <label className="field">
+            <span className="field__label">SteamCMD 路径</span>
             <input
               data-testid="field-steamcmd-path"
               type="text"
@@ -350,10 +366,8 @@ export function ConfigPanel() {
               onChange={patch("steamcmd_path")}
             />
           </label>
-        </div>
-        <div className="form-group">
-          <label>
-            Mods 目录
+          <label className="field">
+            <span className="field__label">Mods 目录</span>
             <input
               data-testid="field-mods-dir"
               type="text"
@@ -361,10 +375,8 @@ export function ConfigPanel() {
               onChange={patch("mods_dir")}
             />
           </label>
-        </div>
-        <div className="form-group">
-          <label>
-            游戏目录
+          <label className="field">
+            <span className="field__label">游戏目录</span>
             <input
               data-testid="field-rimworld-dir"
               type="text"
@@ -372,10 +384,8 @@ export function ConfigPanel() {
               onChange={patch("rimworld_dir")}
             />
           </label>
-        </div>
-        <div className="form-group">
-          <label>
-            备份目录
+          <label className="field">
+            <span className="field__label">备份目录</span>
             <input
               data-testid="field-backup-dir"
               type="text"
@@ -385,93 +395,69 @@ export function ConfigPanel() {
           </label>
         </div>
 
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="action-save-config"
-            onClick={() => void onSave()}
-          >
-            保存
-          </button>
+        <div className="pane__note" data-testid="status-steamcmd">
+          {steamcmdCheck === null ? (
+            <span className="badge badge--muted">检测中...</span>
+          ) : steamcmdCheck.ok ? (
+            <span className="badge badge--success">
+              {steamcmdCheck.msg || "检测通过"}
+            </span>
+          ) : (
+            <span className="badge badge--danger">
+              {steamcmdCheck.msg || "检测失败"}
+            </span>
+          )}
+        </div>
+      </section>
+
+      <section className="pane">
+        <div className="section-title">一键迁移</div>
+        <p className="muted pane__hint">
+          将配置档案、备份、标签与设置打包为 <code>.rwmod</code> 文件，可跨机器迁移。
+        </p>
+        <div className="form-row">
           <button
             type="button"
             className="btn btn-ghost"
-            data-testid="action-check-steamcmd"
-            onClick={() => void checkSteamcmd()}
-          >
-            检测 SteamCMD
-          </button>
-        </div>
-        <div
-          data-testid="status-steamcmd"
-          style={{ marginTop: 8, fontSize: 12 }}
-        >
-          {steamcmdCheck === null ? (
-            <span style={{ color: "var(--gray-text)" }}>⏳ 检测中...</span>
-          ) : steamcmdCheck.ok ? (
-            <span style={{ color: "var(--green)" }}>✅ {steamcmdCheck.msg || "检测通过"}</span>
-          ) : (
-            <span style={{ color: "var(--red)" }}>❌ {steamcmdCheck.msg || "检测失败"}</span>
-          )}
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header">📦 一键迁移</div>
-        <div style={{ fontSize: 12, color: "var(--gray-text)", marginBottom: 8 }}>
-          将配置档案、备份、标签与设置打包为 <code>.rwmod</code> 文件，可跨机器迁移。
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn btn-primary"
             data-testid="action-export-bundle"
             disabled={transferring}
             onClick={() => void onExport()}
           >
-            📤 导出 .rwmod
+            导出 .rwmod
           </button>
-          <label
-            className="btn btn-ghost"
-            style={{ cursor: "pointer", margin: 0 }}
-            data-testid="action-import-bundle"
-          >
-            📥 导入 .rwmod
+          <label className="btn btn-ghost file-button" data-testid="action-import-bundle">
+            导入 .rwmod
             <input
+              className="hidden-input"
               type="file"
               data-testid="field-import-bundle"
               accept=".rwmod"
-              style={{ display: "none" }}
               onChange={(event) => void onImport(event)}
             />
           </label>
         </div>
-        <label className="check-label" style={{ marginTop: 8, display: "block" }}>
+        <label className="check-label">
           <input
             type="checkbox"
             data-testid="field-export-include-backups"
             checked={includeBackups}
             onChange={(event) => setIncludeBackups(event.target.checked)}
-          />{" "}
+          />
           导出时包含备份文件
         </label>
-        <label className="check-label" style={{ marginTop: 4, display: "block" }}>
+        <label className="check-label">
           <input
             type="checkbox"
             data-testid="field-export-include-secrets"
             checked={includeSecrets}
             onChange={(event) => setIncludeSecrets(event.target.checked)}
-          />{" "}
+          />
           包含 Steam API 密钥（仅限自己迁移用，打包分享时勿勾选）
         </label>
-        <div
-          data-testid="status-transfer"
-          style={{ marginTop: 8, fontSize: 12 }}
-        >
+        <div className="panel__note" data-testid="status-transfer">
           {transferStatus}
         </div>
-      </div>
+      </section>
 
       <ConfirmDialog
         open={deleteTarget !== null}

@@ -16,6 +16,7 @@
     "GET /api/config",
     "GET /api/dashboard",
     "GET /api/download/stream",
+    "GET /api/events",
     "GET /api/history",
     "GET /api/history/stats",
     "GET /api/locale",
@@ -53,6 +54,8 @@
     "POST /api/config/instances",
     "POST /api/config/instances/{instance_id}/activate",
     "POST /api/download",
+    "POST /api/events",
+    "POST /api/events/clear",
     "POST /api/history/clear",
     "POST /api/import/collection",
     "POST /api/import/file",
@@ -321,6 +324,14 @@
         "GET /metrics"
       ],
       "cli": []
+    },
+    "events": {
+      "api": [
+        "GET /api/events",
+        "POST /api/events",
+        "POST /api/events/clear"
+      ],
+      "cli": []
     }
   },
   "schemas": {
@@ -419,6 +430,32 @@
     "DownloadStatsResponse": [
       "failed",
       "success",
+      "total"
+    ],
+    "EventClearResponse": [
+      "deleted",
+      "ok"
+    ],
+    "EventCreateRequest": [
+      "category",
+      "detail",
+      "level",
+      "message"
+    ],
+    "EventCreateResponse": [
+      "item",
+      "ok"
+    ],
+    "EventItem": [
+      "category",
+      "detail",
+      "id",
+      "level",
+      "message",
+      "ts"
+    ],
+    "EventListResponse": [
+      "items",
       "total"
     ],
     "FolderTagsResponse": [
@@ -752,16 +789,27 @@
   },
   "checks": [
     "chain.api_readonly",
+    "chain.auto_update_state",
     "chain.backup_restore",
+    "chain.compat_check",
     "chain.download_pipeline",
+    "chain.events_persist",
+    "chain.history_roundtrip",
+    "chain.import_analysis",
     "chain.instances",
+    "chain.locale_roundtrip",
+    "chain.metrics_scrape",
     "chain.mod_settings_roundtrip",
+    "chain.mods_health",
     "chain.mods_list_perf",
     "chain.modsconfig_edit",
+    "chain.onboarding_check",
     "chain.profile_roundtrip",
     "chain.queue_state",
+    "chain.saves_analyze",
     "chain.sort_order",
     "chain.tag_crud",
+    "chain.transfer_roundtrip",
     "chain.undo_restore",
     "chain.update_contract",
     "cli.commands",

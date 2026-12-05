@@ -20,6 +20,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { toMessage } from "../api/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { useRefreshOn } from "../store/bus";
@@ -52,15 +53,6 @@ interface RestoreTarget {
   file: string;
   backup: string;
 }
-
-const rowStyle = { display: "flex", gap: 10, alignItems: "center", padding: "6px 4px" } as const;
-const metaStyle = {
-  display: "flex",
-  gap: 10,
-  flexWrap: "wrap",
-  color: "var(--gray-text)",
-  fontSize: 11,
-} as const;
 
 export function SettingsPanel() {
   const files = useSettingsStore((state) => state.files);
@@ -150,108 +142,97 @@ export function SettingsPanel() {
   const showEmpty = status !== "loading" && files.length === 0;
 
   return (
-    <div className="card">
-      <div className="card-header" style={{ justifyContent: "space-between" }}>
-        <span>🛠 Mod 设置文件（Config/Mod_*.xml）</span>
-        <div style={{ display: "flex", gap: 6 }}>
+    <>
+      <header className="panel__head">
+        <div className="panel__title">
+          Mod 设置文件
+          <span className="panel__subtitle">Config/Mod_*.xml</span>
+        </div>
+        <div className="panel__actions">
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             data-testid="action-mod-settings-refresh"
             onClick={refresh}
           >
-            🔄 刷新
+            刷新
           </button>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-ghost btn-sm"
             data-testid="action-mod-settings-backup-all"
             disabled={saving}
             onClick={() => void onBackupAll()}
           >
-            💾 备份全部
+            备份全部
           </button>
         </div>
-      </div>
+      </header>
 
-      <div
-        data-testid="status-settings"
-        style={{ fontSize: 11, color: "var(--gray-text)", padding: "4px 0" }}
-      >
+      <div className="panel__note" data-testid="status-settings">
         {configDir
           ? `配置目录: ${configDir}`
           : "未找到 RimWorld 配置目录（可在配置中设置 config_dir）"}
       </div>
 
       {editor ? (
-        <div
-          data-testid="dialog-mod-settings-editor"
-          style={{ padding: "8px 0", borderTop: "1px solid var(--border)" }}
-        >
-          <div
-            data-testid="status-mod-settings-editor-title"
-            style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}
-          >
-            {editor.filename}（{editor.rootTag || "XML"}）
+        <section className="pane editor" data-testid="dialog-mod-settings-editor">
+          <div className="section-head">
+            <span
+              className="row-title"
+              data-testid="status-mod-settings-editor-title"
+            >
+              {editor.filename}（{editor.rootTag || "XML"}）
+            </span>
+            <div className="row-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                data-testid="action-mod-settings-restore-latest"
+                disabled={saving}
+                onClick={() => setRestoreTarget({ file: editor.filename, backup: "" })}
+              >
+                恢复最近备份
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                data-testid="action-mod-settings-close"
+                onClick={closeEditor}
+              >
+                关闭
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                data-testid="action-mod-settings-save"
+                disabled={saving || editorLoading}
+                onClick={() => void onSave()}
+              >
+                保存
+              </button>
+            </div>
           </div>
           <textarea
+            className="xml-editor"
             data-testid="field-mod-settings-xml"
             spellCheck={false}
             value={xml}
             onChange={(event) => setXml(event.target.value)}
-            style={{
-              width: "100%",
-              height: 260,
-              fontFamily: "var(--font-mono)",
-              fontSize: 12,
-              background: "var(--card)",
-              color: "var(--text)",
-              border: "1px solid var(--border)",
-              borderRadius: 4,
-              padding: 6,
-            }}
           />
-          <label className="check-label" style={{ marginTop: 8, display: "block" }}>
+          <label className="check-label">
             <input
               type="checkbox"
               data-testid="field-mod-settings-ack"
               checked={acknowledged}
               onChange={(event) => setAcknowledged(event.target.checked)}
-            />{" "}
+            />
             我已关闭 RimWorld（写入前必须确认）
           </label>
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              data-testid="action-mod-settings-save"
-              disabled={saving || editorLoading}
-              onClick={() => void onSave()}
-            >
-              💾 保存
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              data-testid="action-mod-settings-restore-latest"
-              disabled={saving}
-              onClick={() => setRestoreTarget({ file: editor.filename, backup: "" })}
-            >
-              ↩️ 恢复最近备份
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              data-testid="action-mod-settings-close"
-              onClick={closeEditor}
-            >
-              ✕ 关闭
-            </button>
-          </div>
-        </div>
+        </section>
       ) : null}
 
-      <div data-testid="list-mod-settings" style={{ fontSize: 12 }}>
+      <div className="list" data-testid="list-mod-settings">
         {status === "loading" && files.length === 0 ? (
           <LoadingState message="加载中..." testid="status-settings-loading" />
         ) : status === "error" && files.length === 0 ? (
@@ -261,35 +242,32 @@ export function SettingsPanel() {
             testid="status-settings-error"
           />
         ) : showEmpty ? (
-          <div style={{ color: "var(--gray-text)", padding: "8px 0" }}>
-            没有 Mod_*.xml 设置文件
-          </div>
+          <EmptyState title="没有 Mod_*.xml 设置文件" testid="status-settings-empty" />
         ) : (
           files.map((file) => (
             <div
-              className="mod-row"
+              className="list-row"
               key={file.filename}
               data-testid={`item-mod-setting-${file.filename}`}
-              style={rowStyle}
             >
-              <div className="mod-info" style={{ minWidth: 0, flex: 1 }}>
-                <div className="mod-name">{file.filename}</div>
-                <div className="mod-meta" style={metaStyle}>
+              <div className="list-row__main">
+                <div className="row-title">{file.filename}</div>
+                <div className="list-row__meta row-meta">
                   <span>{formatBytes(file.size ?? 0)}</span>
                   <span>{formatTimestamp(file.mtime ?? "")}</span>
-                  {file.associated ? null : <span>未关联</span>}
                   {file.workshop_id ? <span>Workshop {file.workshop_id}</span> : null}
                   {file.package_id ? <span>{file.package_id}</span> : null}
+                  {file.associated ? null : <span className="badge badge--muted">未关联</span>}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+              <div className="row-actions">
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   data-testid={`action-mod-setting-edit-${file.filename}`}
                   onClick={() => void openEditor(file.filename)}
                 >
-                  ✏️ 编辑
+                  编辑
                 </button>
                 <button
                   type="button"
@@ -297,7 +275,7 @@ export function SettingsPanel() {
                   data-testid={`action-mod-setting-restore-${file.filename}`}
                   onClick={() => setRestoreTarget({ file: file.filename, backup: "" })}
                 >
-                  ↩️ 恢复
+                  恢复
                 </button>
               </div>
             </div>
@@ -305,25 +283,23 @@ export function SettingsPanel() {
         )}
       </div>
 
-      <div style={{ fontSize: 12, color: "var(--gray-text)", padding: "8px 0", borderTop: "1px solid var(--border)" }}>
-        <div style={{ fontWeight: 600, marginBottom: 4 }}>🗂 设置备份</div>
-        <div data-testid="list-mod-setting-backups">
+      <section className="pane">
+        <div className="section-title">设置备份</div>
+        <div className="list" data-testid="list-mod-setting-backups">
           {backups.length === 0 ? (
-            <span style={{ color: "var(--gray-text)" }}>暂无备份</span>
+            <div className="pane__note muted">暂无备份</div>
           ) : (
             backups.slice(0, 30).map((backup) => (
               <div
+                className="list-row"
                 key={backup.filename}
                 data-testid={`item-mod-backup-${backup.filename}`}
-                style={{ display: "flex", gap: 8, alignItems: "center", padding: "2px 0" }}
               >
-                <span style={{ flex: 1, wordBreak: "break-all" }}>{backup.source}</span>
-                <span style={{ color: "var(--gray-text)" }}>
+                <span className="list-row__main backup-source">{backup.source}</span>
+                <span className="list-row__meta">
                   {formatTimestamp(backup.mtime ?? "")}
                 </span>
-                <span style={{ color: "var(--gray-text)" }}>
-                  {formatBytes(backup.size ?? 0)}
-                </span>
+                <span className="list-row__meta">{formatBytes(backup.size ?? 0)}</span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -332,13 +308,13 @@ export function SettingsPanel() {
                     setRestoreTarget({ file: backup.source ?? "", backup: backup.filename })
                   }
                 >
-                  ↩️ 恢复
+                  恢复
                 </button>
               </div>
             ))
           )}
         </div>
-      </div>
+      </section>
 
       <ConfirmDialog
         open={restoreTarget !== null}
@@ -354,7 +330,7 @@ export function SettingsPanel() {
         onConfirm={() => void confirmRestore()}
         onCancel={() => setRestoreTarget(null)}
       />
-    </div>
+    </>
   );
 }
 

@@ -2,6 +2,7 @@
  * Global keyboard shortcuts (docs/ui-redesign.md §1.4 / §5.2), registered once
  * by AppShell:
  *   Ctrl+K            toggle command palette
+ *   Ctrl+`            toggle the bottom event console
  *   Ctrl+1..8         navigation (see router/routes.ts SHORTCUTS)
  *   Escape            close the topmost overlay (palette → dialog)
  *
@@ -12,6 +13,7 @@ import { useEffect } from "react";
 
 import { navigate } from "../router/hashRouter";
 import { SHORTCUTS } from "../router/routes";
+import { useEventsStore } from "../store/events";
 import { useUIStore } from "../store/ui";
 
 /** Inputs / textareas / selects / contentEditable suppress panel shortcuts. */
@@ -33,6 +35,12 @@ export function useGlobalShortcuts(): void {
       if (modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         ui.toggleCommandPalette();
+        return;
+      }
+
+      if (modifier && !event.altKey && !event.shiftKey && event.key === "`") {
+        event.preventDefault();
+        useEventsStore.getState().toggle();
         return;
       }
 

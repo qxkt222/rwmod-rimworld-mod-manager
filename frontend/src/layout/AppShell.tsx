@@ -6,6 +6,7 @@ import { useEffect } from "react";
 
 import { CommandPalette } from "../components/CommandPalette";
 import { DialogHost } from "../components/DialogHost";
+import { EventConsole } from "../components/EventConsole";
 import { ToastViewport } from "../components/ToastViewport";
 import { useUIStore } from "../store/ui";
 import { useGlobalShortcuts } from "../app/shortcuts";
@@ -33,6 +34,7 @@ export function AppShell({ version, status }: AppShellProps) {
         <Sidebar />
         <PanelHost />
       </div>
+      <EventConsole />
       <ToastViewport />
       <CommandPalette />
       <DialogHost />
