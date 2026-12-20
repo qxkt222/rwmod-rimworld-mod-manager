@@ -8,12 +8,16 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 
 from rwmod.config import (
+    PARALLEL_CONNECTIONS_RANGE,
+    PARALLEL_JOBS_RANGE,
+    PARALLEL_TOTAL_CONNECTIONS_RANGE,
     Config,
     InstanceConfig,
     is_allowed_steamcmd_name,
     is_valid_instance_id,
 )
 from rwmod.deps import get_config
+from rwmod.errors import ValidationError
 from rwmod.models.schemas import ConfigResponse, ConfigUpdateRequest, InstanceCreateRequest
 
 router = APIRouter(prefix="/api", tags=["config"])
@@ -149,7 +153,11 @@ def _validate_steamcmd_path(raw: str, cfg: Config | None = None) -> Path:
 
 
 def _reject_inside_upload_dirs(
-    path: Path, cfg: Config, raw: str, extra_dirs: tuple[Path, ...] = ()
+    path: Path,
+    cfg: Config,
+    raw: str,
+    extra_dirs: tuple[Path, ...] = (),
+    field: str = "steamcmd_path",
 ) -> None:
     """Refuse an executable living inside a directory the API can write to.
 
@@ -170,8 +178,43 @@ def _reject_inside_upload_dirs(
         if resolved == target or resolved.is_relative_to(target):
             raise HTTPException(
                 400,
-                f"steamcmd_path 不能位于可上传目录内: {raw!r}",
+                f"{field} 不能位于可上传目录内: {raw!r}",
             )
+
+
+def _validate_parallel_exe_path(raw: str, cfg: Config) -> str:
+    """Validate ``parallel_exe_path``; empty means "resolve from the bundle".
+
+    The parallel downloader exe is spawned as a subprocess, so the same
+    upload→execute protection as ``steamcmd_path`` applies: absolute path,
+    not a directory, not a system dir and never inside mods_dir/backup_dir.
+    Existence is NOT required — the binary may be built after configuring.
+    """
+    value = raw.strip()
+    if not value:
+        return ""
+    p = Path(value)
+    if not p.is_absolute():
+        raise HTTPException(400, f"parallel_exe_path 必须是绝对路径: {raw!r}")
+    try:
+        resolved = p.resolve()
+    except (OSError, RuntimeError):
+        raise HTTPException(400, f"parallel_exe_path 路径无效: {raw!r}") from None
+    if resolved.is_dir():
+        raise HTTPException(400, f"parallel_exe_path 不能是目录: {raw!r}")
+    _reject_unsafe_dir(resolved, "parallel_exe_path", raw)
+    _reject_inside_upload_dirs(resolved, cfg, raw, field="parallel_exe_path")
+    return value
+
+
+def _validate_int_range(value: int | None, field: str, bounds: tuple[int, int]) -> int | None:
+    """Range-check one numeric config field (errors.py ValidationError → 400)."""
+    if value is None:
+        return None
+    lo, hi = bounds
+    if not lo <= value <= hi:
+        raise ValidationError(f"{field} 必须在 {lo}..{hi} 之间: {value}")
+    return value
 
 
 def _instance_payload(instance: InstanceConfig) -> dict:
@@ -201,6 +244,11 @@ def get_config_route(
         "mods_dir_exists": cfg.mods_dir.exists(),
         "instances": [_instance_payload(i) for i in cfg.instances],
         "active_instance": cfg.active_instance,
+        "download_engine": cfg.download_engine,
+        "parallel_connections": cfg.parallel_connections,
+        "parallel_total_connections": cfg.parallel_total_connections,
+        "parallel_jobs": cfg.parallel_jobs,
+        "parallel_exe_path": cfg.parallel_exe_path,
     }
 
 
@@ -232,6 +280,18 @@ def create_instance(
             payload.steamcmd_path,
             extra_dirs=(mods_dir, backup_dir or mods_dir / "_backups"),
         )
+    else:
+        # Inherit the active instance's SteamCMD path instead of letting
+        # Config.add_instance() fall back to _default_steamcmd_path(): in a
+        # source checkout that default is <repo>/steamcmd/steamcmd.exe, so a
+        # new instance pointed at — and the /api/steamcmd/check probe ran —
+        # the developer's real SteamCMD. An empty active path still falls
+        # through to the built-in default.
+        active_steamcmd = cfg.steamcmd_path
+        if str(active_steamcmd).strip() and active_steamcmd.name:
+            steamcmd_path = active_steamcmd
+        else:
+            steamcmd_path = Config._default_steamcmd_path()
 
     instance_id = (payload.id or "").strip() or None
     if instance_id is not None and not is_valid_instance_id(instance_id):
@@ -330,5 +390,27 @@ def update_config(
         cfg.backup_dir = _validate_dir_path(payload.backup_dir or "", "backup_dir")
     if "steam_api_key" in sent:
         cfg.steam_api_key = payload.steam_api_key or ""
+    if "download_engine" in sent and payload.download_engine is not None:
+        cfg.download_engine = payload.download_engine
+    if "parallel_connections" in sent:
+        value = _validate_int_range(
+            payload.parallel_connections, "parallel_connections", PARALLEL_CONNECTIONS_RANGE
+        )
+        if value is not None:
+            cfg.parallel_connections = value
+    if "parallel_total_connections" in sent:
+        value = _validate_int_range(
+            payload.parallel_total_connections,
+            "parallel_total_connections",
+            PARALLEL_TOTAL_CONNECTIONS_RANGE,
+        )
+        if value is not None:
+            cfg.parallel_total_connections = value
+    if "parallel_jobs" in sent:
+        value = _validate_int_range(payload.parallel_jobs, "parallel_jobs", PARALLEL_JOBS_RANGE)
+        if value is not None:
+            cfg.parallel_jobs = value
+    if "parallel_exe_path" in sent:
+        cfg.parallel_exe_path = _validate_parallel_exe_path(payload.parallel_exe_path or "", cfg)
     cfg.save()
     return {"ok": True}

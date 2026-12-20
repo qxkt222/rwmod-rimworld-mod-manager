@@ -7,7 +7,10 @@ a = Analysis(
     ['src\\rwmod\\cli.py'],
     pathex=['src'],
     binaries=[],
-    datas=[('static', 'static')],
+    datas=[
+        ('static', 'static'),
+        ('parallel-downloader/THIRD-PARTY-NOTICES.txt', 'parallel-downloader'),
+    ],
     hiddenimports=[
         # Web UI (started via `rwmod web` → uvicorn.run("rwmod.server:app")).
         # uvicorn.run() takes a *string*, so modulegraph can't follow the
@@ -29,6 +32,13 @@ a = Analysis(
         'rwmod.config',
         'rwmod.database',
         'rwmod.deps',
+        'rwmod.download',
+        'rwmod.download.core',
+        'rwmod.download.deps',
+        'rwmod.download.install',
+        'rwmod.download.locks',
+        'rwmod.download.outcomes',
+        'rwmod.download.parallel_downloader',
         'rwmod.downloader',
         'rwmod.errors',
         'rwmod.i18n',
@@ -45,6 +55,7 @@ a = Analysis(
         'rwmod.queue',
         'rwmod.rimpy_db',
         'rwmod.rimsort',
+        'rwmod.save_health',
         'rwmod.save_parser',
         'rwmod.skymods',
         'rwmod.steamcmd',
@@ -54,11 +65,14 @@ a = Analysis(
         'rwmod.utils',
         'rwmod.version_support',
         'rwmod.workshop',
+        'rwmod.workshop_cache',
         # All router modules
         'rwmod.routers.auto_update',
         'rwmod.routers.backups',
+        'rwmod.routers.cache',
         'rwmod.routers.compat',
         'rwmod.routers.config',
+        'rwmod.routers.conflicts',
         'rwmod.routers.dashboard',
         'rwmod.routers.download',
         'rwmod.routers.health',
@@ -149,6 +163,17 @@ a.datas += Tree(
         'update_hosts_cached.vdf',
     ],
 )
+
+# Bundle the C# parallel-downloader publish output (directory form: exe + dlls
+# + self-contained runtime + SteamKit2.dll) into MEIPASS/parallel-downloader/.
+# parallel_downloader.resolve_exe_path() looks for exactly
+# bundle_root()/parallel-downloader/rwmod-parallel.exe, so the Tree prefix is
+# 'parallel-downloader' (NOT 'parallel-downloader/dist').
+# Windows needs the executable bit set on the apphost and native DLLs after
+# extraction; PyInstaller preserves file mode from the source tree, and the
+# publish output has .exe/.dll (the PE format itself doesn't rely on POSIX
+# exec bits). THIRD-PARTY-NOTICES.txt ships alongside via `datas` above.
+a.datas += Tree('parallel-downloader/dist', prefix='parallel-downloader')
 
 pyz = PYZ(a.pure)
 

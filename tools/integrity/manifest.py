@@ -57,6 +57,8 @@ FEATURES: tuple[Feature, ...] = (
             "GET /api/download/stream",
             "GET /api/collection/preview/{collection_id}",
             "POST /api/import/collection",
+            "GET /api/cache/workshop",
+            "POST /api/cache/workshop/clean",
         ),
         cli=("download", "import", "import-collection"),
         panel="download",
@@ -99,6 +101,7 @@ FEATURES: tuple[Feature, ...] = (
         group="获取",
         api=(
             "GET /api/mods/check-updates",
+            "GET /api/auto-update/preview",
             "POST /api/auto-update/run",
             "GET /api/auto-update/status",
         ),
@@ -119,6 +122,8 @@ FEATURES: tuple[Feature, ...] = (
         api=(
             "GET /api/mods",
             "POST /api/mods/active",
+            "GET /api/mods/locks",
+            "POST /api/mods/locks",
             "GET /api/mods/health",
             "GET /api/mods/compatibility",
             "GET /api/mods/export",
@@ -164,6 +169,7 @@ FEATURES: tuple[Feature, ...] = (
         api=(
             "GET /api/profiles",
             "POST /api/profiles/save",
+            "POST /api/profiles/diff",
             "POST /api/profiles/{name}/restore",
             "DELETE /api/profiles/{name}",
         ),
@@ -190,6 +196,7 @@ FEATURES: tuple[Feature, ...] = (
         api=(
             "GET /api/saves",
             "GET /api/saves/{save_name}",
+            "GET /api/saves/{save_name}/health",
             "POST /api/saves/analyze",
             "POST /api/saves/{save_name}/download-missing",
         ),
@@ -285,6 +292,12 @@ FEATURES: tuple[Feature, ...] = (
         panel=None,
         chain="events_persist",
         note="通知/事件日志，保留最近 2000 条",
+    ),
+    Feature(
+        name="conflicts",
+        group="获取",
+        api=("GET /api/conflicts", "POST /api/conflicts/{id}/resolve"),
+        note="并行下载引擎的本地修改冲突审批（逐文件覆盖/保留）",
     ),
 )
 

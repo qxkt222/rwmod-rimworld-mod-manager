@@ -1,5 +1,7 @@
 """Save file analysis router \u2014 parse .rws files to detect mod requirements."""
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 
 from rwmod.config import Config
@@ -7,7 +9,13 @@ from rwmod.deps import get_config
 from rwmod.errors import ModNotFoundError
 from rwmod.metadata import ModMeta, package_id_key
 from rwmod.mod_cache import get_cached_mods
-from rwmod.models.schemas import SaveAnalyzeResponse, SaveDetailResponse, SaveListResponse
+from rwmod.models.schemas import (
+    SaveAnalyzeResponse,
+    SaveDetailResponse,
+    SaveHealthResponse,
+    SaveListResponse,
+)
+from rwmod.save_health import check_save_health
 from rwmod.save_parser import analyze_save, find_save_files, parse_save_mods
 
 router = APIRouter(prefix="/api/saves", tags=["saves"])
@@ -50,18 +58,39 @@ def list_saves(
     return {"saves": results}
 
 
+def _find_save(cfg: Config, save_name: str) -> Path:
+    """Resolve ``save_name`` against the discovered save files only.
+
+    ``save_name`` is matched (stem or full name) against paths returned by
+    ``find_save_files`` — it is never joined onto a directory, so a value such
+    as ``../secrets`` or an absolute path can only fail to match (404).
+    """
+    saves = find_save_files(cfg.rimworld_dir, config_dir=cfg.config_dir)
+    target = next((sp for sp in saves if sp.stem == save_name or sp.name == save_name), None)
+    if target is None:
+        raise ModNotFoundError(f"Save not found: {save_name}")
+    return target
+
+
 @router.get("/{save_name}", response_model=SaveDetailResponse)
 def save_detail(
     save_name: str,
     cfg: Config = Depends(get_config),
 ):
     """Analyze a specific save file in detail."""
-    saves = find_save_files(cfg.rimworld_dir, config_dir=cfg.config_dir)
-    target = next((sp for sp in saves if sp.stem == save_name or sp.name == save_name), None)
-    if target is None:
-        raise ModNotFoundError(f"Save not found: {save_name}")
+    target = _find_save(cfg, save_name)
     installed = _installed_package_ids(cfg)
     return analyze_save(target, installed)
+
+
+@router.get("/{save_name}/health", response_model=SaveHealthResponse)
+def save_health(
+    save_name: str,
+    cfg: Config = Depends(get_config),
+):
+    """Health check for a save: missing mods, version mismatches, load order."""
+    target = _find_save(cfg, save_name)
+    return check_save_health(cfg, target)
 
 
 @router.post("/analyze", response_model=SaveAnalyzeResponse)

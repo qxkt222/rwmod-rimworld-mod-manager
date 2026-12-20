@@ -241,6 +241,39 @@ class TestForceOverwriteAtomic:
         assert not (cfg.mods_dir / "MyOldMod").exists()
 
 
+class TestInstallFromStagingExcludesInternalFiles:
+    def test_real_staging_install_does_not_copy_rwmod_files(self, tmp_path: Path):
+        from rwmod.config import Config
+        from rwmod.downloader import install_from_dir
+
+        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path / "Mods")
+        cfg.mods_dir.mkdir(parents=True)
+        cfg.backup_dir = tmp_path / "Backups"
+
+        staging = tmp_path / "staging" / "default" / "222"
+        (staging / "About").mkdir(parents=True)
+        (staging / "About" / "About.xml").write_text(
+            "<ModMetaData><name>Stage</name><packageId>author.staged</packageId></ModMetaData>",
+            encoding="utf-8",
+        )
+        (staging / "About" / "PublishedFileId.txt").write_text("222", encoding="utf-8")
+        (staging / "Defs").mkdir()
+        (staging / "Defs" / "thing.xml").write_text("<Defs/>", encoding="utf-8")
+        # Internal bookkeeping files from the parallel downloader staging.
+        (staging / ".rwmod-manifest.json").write_text('{"files": []}', encoding="utf-8")
+        (staging / "Defs" / ".rwmod-residue.tmp").write_text("x", encoding="utf-8")
+        (staging / ".rwmod-scratch").mkdir()
+        (staging / ".rwmod-scratch" / "y.txt").write_text("y", encoding="utf-8")
+
+        assert install_from_dir(cfg, "222", staging) is True
+
+        dest = cfg.mods_dir / "author.staged"
+        assert (dest / "About" / "About.xml").is_file()
+        assert (dest / "Defs" / "thing.xml").is_file()
+        assert not (dest / ".rwmod-manifest.json").exists()
+        assert not list(dest.rglob(".rwmod-*"))
+
+
 class SteamCMDFake:
     """Minimal stand-in for SteamCMD with a scripted result."""
 

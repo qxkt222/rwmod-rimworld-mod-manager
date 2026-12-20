@@ -13,8 +13,10 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from rwmod.config import Config, current_instance_id
+from rwmod.download import parallel_downloader
 from rwmod.downloader import BATCH_SIZE, _find_existing, download_batch, explain_outcome
 from rwmod.steamcmd import ErrorKind
 
@@ -41,7 +43,9 @@ class QueueItem:
     # Empty means "whichever instance the queue was started with" (legacy /
     # directly-constructed items in tests).
     instance_id: str = ""
-    status: str = "pending"  # pending | downloading | done | failed | cancelled
+    # conflict_pending: the parallel engine staged the new version but local
+    # edits need approval (pending_conflicts row) before it can be installed.
+    status: str = "pending"  # pending | downloading | done | failed | cancelled | conflict_pending
     progress: float = 0.0
     msg: str = ""
     # Update intent: replace an already-installed copy instead of skipping it
@@ -84,6 +88,12 @@ class DownloadQueue:
     # when the item's lifecycle ends (remove/clear_done/add) — the set never
     # grows forever.
     _cancelled: set[tuple[str, str]] = field(default_factory=set)
+    # Cancel events for in-flight *parallel* batches, keyed like ``_cancelled``
+    # by ``(instance_id, workshop id)``. One batch shares one Event (the C#
+    # process is aborted as a whole); remove()/stop() set it so the engine
+    # stops instead of running to completion. The parallel branch clears its
+    # own keys once run_parallel returns.
+    _parallel_cancel: dict[tuple[str, str], threading.Event] = field(default_factory=dict)
     # (instance_id, workshop id) pairs already dispatched by the worker during
     # the current drain episode. Auto-collected collection children /
     # dependencies are only queued once per episode, so a cyclic collection or
@@ -187,11 +197,38 @@ class DownloadQueue:
             config_dir=inst.config_dir,
             enable_steam_db=base.enable_steam_db,
             steam_db_max_bytes=base.steam_db_max_bytes,
+            download_engine=base.download_engine,
+            parallel_connections=base.parallel_connections,
+            parallel_total_connections=base.parallel_total_connections,
+            parallel_jobs=base.parallel_jobs,
+            parallel_exe_path=base.parallel_exe_path,
             instances=base.instances,
             active_instance=instance_id,
         )
         self._instance_configs[instance_id] = derived
         return derived
+
+    @staticmethod
+    def _parallel_exe(config: Config) -> Path | None:
+        """Resolve the parallel engine exe when *config* enables it, else None.
+
+        ``auto`` and ``parallel`` both prefer the parallel engine; ``steamcmd``
+        keeps the historical SteamCMD path. A missing exe means "not available"
+        — the caller falls back to SteamCMD.
+        """
+        if config.download_engine == "steamcmd":
+            return None
+        return parallel_downloader.resolve_exe_path(config)
+
+    @staticmethod
+    def _append_event(level: str, category: str, message: str, detail: str = "") -> None:
+        """Best-effort console event append (DB hiccups must never fail a batch)."""
+        try:
+            from rwmod import database
+
+            database.events_append(level, category, message, detail)
+        except Exception:  # noqa: BLE001 — event logging is auxiliary
+            pass
 
     def add(
         self,
@@ -204,10 +241,10 @@ class DownloadQueue:
         ``instance_id`` defaults to the currently active instance and is
         recorded on every new item: the worker then resolves that instance's
         own mods directory instead of whatever instance is active later.
-        Ids already queued as pending/downloading *for the same instance* are
-        deduped (a pending item is upgraded to ``force`` when the caller asks
-        for an update). ``force`` marks the download as "replace the installed
-        copy".
+        Ids already queued as pending/downloading/conflict_pending *for the same
+        instance* are deduped (a pending item is upgraded to ``force`` when the
+        caller asks for an update). ``force`` marks the download as "replace the
+        installed copy".
         """
         iid = instance_id or current_instance_id()
         new_items: list[QueueItem] = []
@@ -220,7 +257,7 @@ class DownloadQueue:
                         for i in self.items
                         if i.id == mid
                         and (i.instance_id or iid) == iid
-                        and i.status in ("pending", "downloading")
+                        and i.status in ("pending", "downloading", "conflict_pending")
                     ),
                     None,
                 )
@@ -282,6 +319,11 @@ class DownloadQueue:
                 key = (self._item_instance(item), item.id)
                 if item.status == "downloading":
                     self._cancelled.add(key)
+                    # Parallel batch: abort the C# process as well. SteamCMD
+                    # batches are stopped via request_cancel() below.
+                    parallel_event = self._parallel_cancel.get(key)
+                    if parallel_event is not None:
+                        parallel_event.set()
                     item.status = "cancelled"
                     item.msg = "已取消（正在终止 SteamCMD）"
                     item.error_kind = ""
@@ -314,10 +356,13 @@ class DownloadQueue:
         elif removed_item is not None:
             # Since v4 the row key is (instance, workshop id): only delete the
             # removed item's own row, never another instance's same-id row.
-            self._db_delete(
-                removed_item.id,
-                removed_item.instance_id or self._item_instance(removed_item),
-            )
+            removed_instance = removed_item.instance_id or self._item_instance(removed_item)
+            self._db_delete(removed_item.id, removed_instance)
+            if removed_item.status == "conflict_pending":
+                # Dropping a conflict_pending row cancels the approval: delete
+                # the pending_conflicts row and its staged copy so it cannot
+                # linger as an orphan.
+                self._discard_pending_conflict(removed_instance, removed_item.id)
         return True
 
     @property
@@ -366,6 +411,46 @@ class DownloadQueue:
         if accepted:
             self._wake_worker()
         return len(accepted)
+
+    def mark_conflict_resolved(self, instance_id: str, workshop_id: str) -> None:
+        """Finish the pending queue item for a resolved local-modification conflict.
+
+        Called by the conflicts router after ``resolve_conflict`` merged the
+        staged version into ``mods_dir``. Only an item that is still
+        ``conflict_pending`` for the same instance (``instance_id`` is the
+        ``pending_conflicts.instance_id`` value; legacy items with an empty
+        ``instance_id`` follow the queue's active instance) and workshop id is
+        flipped to ``done`` — another instance's item for the same workshop id
+        is untouched.
+        """
+        wanted = instance_id or current_instance_id()
+        marked: list[QueueItem] = []
+        with self._items_lock:
+            for item in self.items:
+                if item.id != workshop_id or item.status != "conflict_pending":
+                    continue
+                if self._item_instance(item) != wanted:
+                    continue
+                item.status = "done"
+                item.progress = 1.0
+                item.msg = "冲突已处理"
+                item.retry_count = 0
+                item.error_kind = ""
+                item.error_detail = ""
+                marked.append(item)
+        for item in marked:
+            self._persist(item)
+            self._record_history(item, "success")
+        if marked:
+            self._schedule_notify()
+
+    def _schedule_notify(self) -> None:
+        """Push a snapshot from sync (thread-pool) code via the captured loop."""
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(lambda: asyncio.create_task(self._notify()))
 
     def clear_done(self) -> None:
         """Drop finished/cancelled items from memory **and** their DB rows.
@@ -456,6 +541,11 @@ class DownloadQueue:
         worker = self._worker
         if worker is not None and not worker.done():
             worker.cancel()
+        # Abort in-flight parallel downloads too: cancelling the asyncio task
+        # does not stop the worker thread, but the C# process observes this
+        # event and exits (cleanup happens in the parallel branch's finally).
+        for event in list(self._parallel_cancel.values()):
+            event.set()
         for task in list(self._active):
             task.cancel()
 
@@ -521,9 +611,14 @@ class DownloadQueue:
                 # Ids already handed to an in-flight batch are still 'pending'
                 # for a moment (their task may be waiting on the semaphore), so
                 # they must be excluded explicitly to avoid double-booking.
+                # With the parallel engine the whole group goes in one batch
+                # (the C# process caps total connections itself, so BATCH_SIZE
+                # no longer applies).
+                config = self._config
+                use_parallel = config is not None and self._parallel_exe(config) is not None
                 batch: list[QueueItem] = []
                 with self._items_lock:
-                    base_iid = self._config.active_instance if self._config is not None else ""
+                    base_iid = config.active_instance if config is not None else ""
                     pending = [
                         i
                         for i in self.items
@@ -533,11 +628,12 @@ class DownloadQueue:
                     if pending:
                         first = pending[0]
                         first_iid = first.instance_id or base_iid
-                        batch = [
+                        group = [
                             i
                             for i in pending
                             if i.force == first.force and (i.instance_id or base_iid) == first_iid
-                        ][:BATCH_SIZE]
+                        ]
+                        batch = group if use_parallel else group[:BATCH_SIZE]
                 if self._paused:
                     # pause() raced with the batch selection — leave the items
                     # pending and fall back to the wait at the top.
@@ -561,12 +657,7 @@ class DownloadQueue:
 
                 # start() always sets _config before waking the worker, so it
                 # is never None here; guard anyway to satisfy the type checker.
-                config = self._config
                 if config is None:
-                    continue
-                if len(self._active) >= MAX_CONCURRENT:
-                    # Concurrency budget full — wait for a slot to free up.
-                    await asyncio.wait(self._active, return_when=asyncio.FIRST_COMPLETED)
                     continue
 
                 batch_iid = self._item_instance(batch[0])
@@ -595,9 +686,18 @@ class DownloadQueue:
                     await self._notify()
                     continue
 
+                batch_cfg = self._config_for(batch_iid)
+                # The parallel engine runs at most ONE batch at a time (the C#
+                # process already fans out max_total_connections); SteamCMD
+                # keeps the historical MAX_CONCURRENT batches.
+                max_active = 1 if self._parallel_exe(batch_cfg) is not None else MAX_CONCURRENT
+                if len(self._active) >= max_active:
+                    # Concurrency budget full — wait for a slot to free up.
+                    await asyncio.wait(self._active, return_when=asyncio.FIRST_COMPLETED)
+                    continue
+
                 keys = frozenset((batch_iid, i.id) for i in batch)
                 self._scheduled.update(keys)
-                batch_cfg = self._config_for(batch_iid)
                 task = asyncio.create_task(self._run_batch(batch_cfg, batch, batch[0].force))
 
                 def _release(
@@ -648,10 +748,13 @@ class DownloadQueue:
             await self._notify()
 
     async def _process_batch(self, config: Config, batch: list[QueueItem], force: bool) -> None:
-        """Download one batch of items via a single SteamCMD process.
+        """Download one batch of items through the selected engine.
 
-        The batch belongs to exactly one instance (the worker groups by
-        instance); *config* is that instance's derived Config.
+        ``download_engine`` decides: ``auto``/``parallel`` hand the batch to
+        the parallel engine (failed ids fall back to SteamCMD), ``steamcmd``
+        (or a missing parallel exe) uses one SteamCMD batch. The batch belongs
+        to exactly one instance (the worker groups by instance); *config* is
+        that instance's derived Config.
         """
         iid = self._item_instance(batch[0]) if batch else config.active_instance
         async with self._semaphore:
@@ -774,85 +877,29 @@ class DownloadQueue:
                         with contextlib.suppress(RuntimeError):
                             loop.call_soon_threadsafe(lambda: asyncio.create_task(self._notify()))
 
-            # Batch download (blocking — runs in a thread). Collection
-            # children / new dependencies come back via extra_out and are
-            # re-queued below, so they flow through the same batch pipeline.
+            # Download (blocking — runs in a thread). The parallel engine is
+            # preferred when enabled and its exe resolves; otherwise (or when
+            # ids fail there) the historical SteamCMD batch runs.
             extra: list[str] = []
-            ok = await asyncio.to_thread(
-                download_batch,
-                config,
-                ids,
-                force=force,
-                extra_out=extra,
-                progress_cb=_progress,
-            )
-            # BatchResult carries a DownloadOutcome per id; older/plain-dict
-            # doubles simply have none and fall back to a generic reason.
-            outcome_map = getattr(ok, "outcomes", None) or {}
-
-            for item in live:
-                # Cancelled while the batch was in flight — keep cancelled.
-                with self._items_lock:
-                    cancelled = (iid, item.id) in self._cancelled
-                    if cancelled:
-                        self._cancelled.discard((iid, item.id))
-                if cancelled:
-                    item.status = "cancelled"
-                    item.msg = "已取消"
-                    item.retry_count = 0
-                    item.error_kind = ""
-                    item.error_detail = ""
-                    self._persist(item)
-                    continue
-                outcome = outcome_map.get(item.id)
-                if (
-                    not ok.get(item.id)
-                    and outcome is not None
-                    and outcome.error_kind == ErrorKind.CANCELLED
-                ):
-                    # P1-1: this is a *sibling* of the cancelled item, not the
-                    # user's target. SteamCMD had not finished it, so queue it
-                    # again instead of failing it. The bounded retry_count keeps
-                    # a cancel-happy user from looping forever.
-                    item.retry_count += 1
-                    item.progress = 0
-                    item.error_kind = ""
-                    item.error_detail = ""
-                    if item.retry_count > MAX_INTERRUPT_RETRIES:
-                        item.status = "failed"
-                        item.msg = "同批取消后重试仍未完成"
-                        item.error_kind = ErrorKind.CANCELLED
-                        item.error_detail = outcome.error_detail
-                        self._persist(item)
-                        self._record_history(item, "failed")
-                    else:
-                        item.status = "pending"
-                        item.msg = "同批取消，已重新排队"
-                        self._persist(item)
-                    continue
-                if ok.get(item.id):
-                    final = _find_existing(config.mods_dir, item.id, instance_id=iid)
-                    item.status = "done"
-                    item.progress = 1.0
-                    item.name = final.name if final else item.id
-                    item.msg = "完成"
-                    item.retry_count = 0
-                    item.error_kind = ""
-                    item.error_detail = ""
-                    self._persist(item)
-                    self._record_history(item, "success")
-                else:
-                    kind = (outcome.error_kind if outcome is not None else "") or ErrorKind.UNKNOWN
-                    detail = (outcome.error_detail if outcome is not None else "") or ""
-                    item.status = "failed"
-                    item.progress = 0
-                    item.msg = explain_outcome(kind)
-                    item.error_kind = kind
-                    item.error_detail = detail
-                    item.retry_count = 0
-                    self._persist(item)
-                    self._record_history(item, "failed")
-            await self._notify()
+            parallel_exe = self._parallel_exe(config)
+            if parallel_exe is not None:
+                await self._parallel_download_batch(config, iid, live, force, _progress, extra)
+            else:
+                if config.download_engine != "steamcmd":
+                    self._append_event("warn", "download", "未找到并行下载器，已回退 SteamCMD", "")
+                # Collection children / new dependencies come back via
+                # extra_out and are re-queued below, so they flow through the
+                # same batch pipeline.
+                ok = await asyncio.to_thread(
+                    download_batch,
+                    config,
+                    ids,
+                    force=force,
+                    extra_out=extra,
+                    progress_cb=_progress,
+                )
+                self._apply_steamcmd_outcomes(config, iid, live, ok)
+                await self._notify()
 
             # Re-queue collection children / missing dependencies — but only
             # once per drain episode. Without this, a collection that (directly
@@ -871,6 +918,209 @@ class DownloadQueue:
                     # collection must replace the children that are already
                     # installed, not silently skip them (REV-002).
                     self.add(fresh_extra, force=force, instance_id=iid)
+
+    def _mark_done(self, item: QueueItem, config: Config, iid: str) -> None:
+        """Settle *item* as a successful install (shared by both engines)."""
+        final = _find_existing(config.mods_dir, item.id, instance_id=iid)
+        item.status = "done"
+        item.progress = 1.0
+        item.name = final.name if final else item.id
+        item.msg = "完成"
+        item.retry_count = 0
+        item.error_kind = ""
+        item.error_detail = ""
+        self._persist(item)
+        self._record_history(item, "success")
+
+    def _apply_steamcmd_outcomes(
+        self,
+        config: Config,
+        iid: str,
+        items: list[QueueItem],
+        ok: dict[str, bool],
+    ) -> None:
+        """Apply one SteamCMD batch result to *items*.
+
+        Shared by the pure SteamCMD path and the parallel fallback so both
+        handle user cancels, cancelled siblings, success and failure alike.
+        """
+        # BatchResult carries a DownloadOutcome per id; older/plain-dict
+        # doubles simply have none and fall back to a generic reason.
+        outcome_map = getattr(ok, "outcomes", None) or {}
+
+        for item in items:
+            # Cancelled while the batch was in flight — keep cancelled.
+            with self._items_lock:
+                cancelled = (iid, item.id) in self._cancelled
+                if cancelled:
+                    self._cancelled.discard((iid, item.id))
+            if cancelled:
+                item.status = "cancelled"
+                item.msg = "已取消"
+                item.retry_count = 0
+                item.error_kind = ""
+                item.error_detail = ""
+                self._persist(item)
+                continue
+            outcome = outcome_map.get(item.id)
+            if (
+                not ok.get(item.id)
+                and outcome is not None
+                and outcome.error_kind == ErrorKind.CANCELLED
+            ):
+                # P1-1: this is a *sibling* of the cancelled item, not the
+                # user's target. SteamCMD had not finished it, so queue it
+                # again instead of failing it. The bounded retry_count keeps
+                # a cancel-happy user from looping forever.
+                item.retry_count += 1
+                item.progress = 0
+                item.error_kind = ""
+                item.error_detail = ""
+                if item.retry_count > MAX_INTERRUPT_RETRIES:
+                    item.status = "failed"
+                    item.msg = "同批取消后重试仍未完成"
+                    item.error_kind = ErrorKind.CANCELLED
+                    item.error_detail = outcome.error_detail
+                    self._persist(item)
+                    self._record_history(item, "failed")
+                else:
+                    item.status = "pending"
+                    item.msg = "同批取消，已重新排队"
+                    self._persist(item)
+                continue
+            if ok.get(item.id):
+                self._mark_done(item, config, iid)
+            else:
+                kind = (outcome.error_kind if outcome is not None else "") or ErrorKind.UNKNOWN
+                detail = (outcome.error_detail if outcome is not None else "") or ""
+                item.status = "failed"
+                item.progress = 0
+                item.msg = explain_outcome(kind)
+                item.error_kind = kind
+                item.error_detail = detail
+                item.retry_count = 0
+                self._persist(item)
+                self._record_history(item, "failed")
+
+    async def _parallel_download_batch(
+        self,
+        config: Config,
+        iid: str,
+        live: list[QueueItem],
+        force: bool,
+        progress_cb: Callable[[str, float, float, float], None],
+        extra: list[str],
+    ) -> None:
+        """Run one batch through the parallel engine, falling back failed ids.
+
+        *live* are items already flipped to ``downloading``. Per-id outcomes:
+        cancelled → ``cancelled`` (never handed to the fallback); conflict →
+        ``conflict_pending`` (staging kept, no history row); ok → ``done``;
+        anything else is handed to :func:`download_batch` (SteamCMD, which
+        itself falls back to Skymods) in one batch.
+        """
+        wanted: list[QueueItem] = []
+        for item in live:
+            with self._items_lock:
+                cancelled = (iid, item.id) in self._cancelled
+                if cancelled:
+                    self._cancelled.discard((iid, item.id))
+            if cancelled:
+                item.status = "cancelled"
+                item.progress = 0.0
+                item.msg = "已取消"
+                item.retry_count = 0
+                item.error_kind = ""
+                item.error_detail = ""
+                self._persist(item)
+                self._forget_steamcmd_cancel(iid, item.id)
+                continue
+            wanted.append(item)
+        if len(wanted) != len(live):
+            await self._notify()
+        if not wanted:
+            return
+
+        keys = [(iid, item.id) for item in wanted]
+        cancel_event = threading.Event()
+        with self._items_lock:
+            for key in keys:
+                self._parallel_cancel[key] = cancel_event
+            # A cancel that landed between the pre-check above and this
+            # registration must not be lost: mirror the marker into the event.
+            if any(key in self._cancelled for key in keys):
+                cancel_event.set()
+        try:
+            outcomes = await asyncio.to_thread(
+                parallel_downloader.run_parallel,
+                config,
+                [item.id for item in wanted],
+                force=force,
+                progress_cb=progress_cb,
+                instance_id=iid,
+                cancel_event=cancel_event,
+            )
+        finally:
+            with self._items_lock:
+                for key in keys:
+                    if self._parallel_cancel.get(key) is cancel_event:
+                        del self._parallel_cancel[key]
+
+        failed_ids: list[str] = []
+        for item in wanted:
+            with self._items_lock:
+                cancelled = (iid, item.id) in self._cancelled
+                if cancelled:
+                    self._cancelled.discard((iid, item.id))
+            outcome = outcomes.get(item.id)
+            if cancelled or (outcome is not None and outcome.cancelled):
+                item.status = "cancelled"
+                item.progress = 0.0
+                item.msg = "已取消"
+                item.retry_count = 0
+                item.error_kind = ""
+                item.error_detail = ""
+                self._persist(item)
+                continue
+            if outcome is None:
+                failed_ids.append(item.id)
+                continue
+            if outcome.conflict_id is not None:
+                # The staged version waits for per-file approval: no install,
+                # no history row, no fallback.
+                item.status = "conflict_pending"
+                item.progress = 0.0
+                item.msg = "存在本地修改冲突，等待确认"
+                item.retry_count = 0
+                item.error_kind = ""
+                item.error_detail = ""
+                self._persist(item)
+                continue
+            if outcome.ok:
+                self._mark_done(item, config, iid)
+                continue
+            failed_ids.append(item.id)
+        await self._notify()
+
+        if failed_ids:
+            self._append_event(
+                "warn",
+                "download",
+                f"并行下载失败，回退 SteamCMD（{len(failed_ids)} 个 Mod）",
+                "",
+            )
+            failed_set = set(failed_ids)
+            fallback = [item for item in wanted if item.id in failed_set]
+            ok = await asyncio.to_thread(
+                download_batch,
+                config,
+                failed_ids,
+                force=force,
+                extra_out=extra,
+                progress_cb=progress_cb,
+            )
+            self._apply_steamcmd_outcomes(config, iid, fallback, ok)
+            await self._notify()
 
     # ── persistence helpers ──────────────────────────────────────
 
@@ -920,6 +1170,13 @@ class DownloadQueue:
         except Exception:
             pass
 
+    def _discard_pending_conflict(self, instance_id: str, workshop_id: str) -> None:
+        """Drop a removed conflict's pending row + staging (best effort)."""
+        try:
+            parallel_downloader.discard_pending_conflicts(instance_id, workshop_id)
+        except Exception:  # noqa: BLE001 — cleanup is best-effort, like _db_delete
+            _log.debug("清理已移除队列项的待确认冲突失败: %s", workshop_id, exc_info=True)
+
     def _db_clear_done(self, instance_id: str | None = None) -> None:
         try:
             from rwmod.database import queue_clear_done
@@ -929,13 +1186,14 @@ class DownloadQueue:
             pass
 
     def _load_from_db(self) -> None:
-        """Load pending/downloading items from SQLite (used on startup).
+        """Load pending/downloading/conflict_pending items from SQLite (startup).
 
         A persisted ``downloading`` row means the process died mid-download.
         Downloads are re-entrant, so it is requeued as ``pending`` — otherwise
         it is stranded forever: the worker only drains pending items and
         ``add()`` dedupes against downloading, so no later update run could
-        ever reschedule it (DL-4).
+        ever reschedule it (DL-4). A ``conflict_pending`` row is kept as is:
+        it waits for user approval, not for the worker.
 
         Each recovery increments ``retry_count``; after
         ``MAX_INTERRUPT_RETRIES`` consecutive interruptions the item fails

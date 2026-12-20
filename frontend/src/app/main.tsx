@@ -12,6 +12,7 @@ import "../styles/base.css";
 import "../styles/layout.css";
 import "../styles/panels-a.css";
 import "../styles/panels-b.css";
+import "../styles/conflicts.css";
 
 import { App } from "./App";
 import { bootstrap } from "./bootstrap";

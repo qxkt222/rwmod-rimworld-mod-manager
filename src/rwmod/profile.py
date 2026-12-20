@@ -15,19 +15,30 @@ import shutil
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TypedDict
+
+from defusedxml import ElementTree as DefusedElementTree
 
 from rwmod.config import current_instance_id, is_valid_instance_id
+from rwmod.errors import ValidationError
+from rwmod.mod_rules import normalize_package_id
 from rwmod.utils import safe_filename
 from rwmod.xmlutil import parse_xml_root
 
 __all__ = [
     "PROFILES_DIR",
     "SANDBOX_ENV_VAR",
+    "ActiveModDiff",
+    "InvalidProfileNameError",
+    "ProfileNotFoundError",
     "SandboxViolationError",
     "delete_profile",
+    "diff_active_mod_lists",
     "list_profiles",
     "modsconfig_target",
+    "parse_active_mods_text",
     "profiles_dir_for",
+    "read_profile_text",
     "resolve_modsconfig_path",
     "restore_profile",
     "save_profile",
@@ -49,6 +60,23 @@ class SandboxViolationError(RuntimeError):
     Deliberately a plain RuntimeError: this is a fail-closed safety guard, not
     a recoverable business error that an endpoint should turn into a 4xx.
     """
+
+
+class InvalidProfileNameError(ValueError):
+    """A profile name contained path separators, ``..`` or was empty."""
+
+
+class ProfileNotFoundError(FileNotFoundError):
+    """A requested profile file does not exist."""
+
+
+class ActiveModDiff(TypedDict):
+    """Result of :func:`diff_active_mod_lists`."""
+
+    only_left: list[str]
+    only_right: list[str]
+    common_count: int
+    order_changed: bool
 
 
 def _sandbox_root() -> Path | None:
@@ -375,6 +403,106 @@ def delete_profile(name: str, instance_id: str | None = None) -> bool:
     path.unlink()
     _log.info("删除 profile: %s", safe_name)
     return True
+
+
+# ── read profile content + diff (v0.10 profile comparison) ─────────
+
+
+def _validated_profile_path(instance_id: str | None, name: str) -> Path:
+    """Resolve ``<profiles>/<instance>/<name>.xml`` after validating *name*.
+
+    Diff callers pass profile names in a JSON body rather than a URL segment,
+    so reject path separators / ``..`` / empty names outright instead of
+    silently sanitising them like :func:`save_profile` does.
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise InvalidProfileNameError("Profile 名称不能为空")
+    if "/" in name or "\\" in name or ".." in name or "\x00" in name:
+        raise InvalidProfileNameError(f"非法 Profile 名称: {name!r}")
+    directory = profiles_dir_for(instance_id, create=False)
+    path = directory / f"{safe_filename(name)}.xml"
+    _assert_within_sandbox(path)
+    if not path.resolve().is_relative_to(directory.resolve()):
+        raise InvalidProfileNameError(f"非法 Profile 名称: {name!r}")
+    return path
+
+
+def read_profile_text(instance_id: str | None, name: str) -> str:
+    """Return the raw UTF-8 XML text of one saved profile.
+
+    Raises :class:`InvalidProfileNameError` for unsafe names,
+    :class:`ProfileNotFoundError` when no such profile exists and
+    :class:`~rwmod.errors.ValidationError` when the file is not UTF-8.
+    """
+    path = _validated_profile_path(instance_id, name)
+    if not path.is_file():
+        raise ProfileNotFoundError(f"Profile 不存在: {name}")
+    try:
+        return path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise ValidationError(f"读取 Profile 失败: {e}") from e
+
+
+def parse_active_mods_text(text: str) -> list[str]:
+    """Extract ``<activeMods><li>`` ids from ModsConfig XML text.
+
+    Uses the same rules as :func:`rwmod.modsconfig_edit.read_active_mods`
+    (trim, skip empty, original case and file order), but parses text via the
+    defused parser because profiles are user-supplied files.
+    """
+    try:
+        root = DefusedElementTree.fromstring(text)
+    except Exception as e:  # defusedxml raises DefusedXmlException on entity bombs
+        raise ValidationError(f"解析 ModsConfig.xml 失败: {e}") from e
+    active = root.find("activeMods")
+    if active is None:
+        raise ValidationError("ModsConfig.xml 中没有 activeMods")
+    ids: list[str] = []
+    for li in active.findall("li"):
+        pid = (li.text or "").strip()
+        if pid:
+            ids.append(pid)
+    return ids
+
+
+def diff_active_mod_lists(left_ids: list[str], right_ids: list[str]) -> ActiveModDiff:
+    """Compare two ``<activeMods>`` id lists without touching the filesystem.
+
+    Ids are matched case-insensitively via ``normalize_package_id`` (trimmed +
+    lowercased, the same key the rest of rwmod uses) while output lists keep
+    the spelling and order of the side they came from. Duplicate ids are
+    counted once (first occurrence wins). ``order_changed`` is True when the
+    relative order of the common ids differs between the two lists.
+    """
+    left: list[tuple[str, str]] = []
+    seen_left: set[str] = set()
+    for raw in left_ids:
+        cleaned = (raw or "").strip()
+        norm = normalize_package_id(cleaned)
+        if norm and norm not in seen_left:
+            seen_left.add(norm)
+            left.append((cleaned, norm))
+
+    right: list[tuple[str, str]] = []
+    seen_right: set[str] = set()
+    for raw in right_ids:
+        cleaned = (raw or "").strip()
+        norm = normalize_package_id(cleaned)
+        if norm and norm not in seen_right:
+            seen_right.add(norm)
+            right.append((cleaned, norm))
+
+    left_norms = {norm for _, norm in left}
+    right_norms = {norm for _, norm in right}
+    common = left_norms & right_norms
+    left_order = [norm for _, norm in left if norm in common]
+    right_order = [norm for _, norm in right if norm in common]
+    return ActiveModDiff(
+        only_left=[pid for pid, norm in left if norm not in right_norms],
+        only_right=[pid for pid, norm in right if norm not in left_norms],
+        common_count=len(common),
+        order_changed=left_order != right_order,
+    )
 
 
 # ── internal helpers ───────────────────────────────────────────────

@@ -73,7 +73,11 @@ class TestQueueCancel:
         item = QueueItem(id="123")
         q.items.append(item)
         q.remove("123")  # popped while a batch may still reference it
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path,
+            download_engine="steamcmd",
+        )
 
         with patch("rwmod.queue.download_batch", return_value={}) as mock_dl:
             _run_batch(q, cfg, item)
@@ -88,7 +92,11 @@ class TestQueueCancel:
         q = DownloadQueue()
         item = QueueItem(id="123")
         q.items.append(item)
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path,
+            download_engine="steamcmd",
+        )
 
         def _cancel_during_download(*args: object, **kwargs: object) -> dict[str, bool]:
             # Same key shape remove() uses: (instance_id, workshop id).
@@ -105,7 +113,11 @@ class TestQueueCancel:
         q = DownloadQueue()
         item = QueueItem(id="123")
         q.items.append(item)
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path,
+            download_engine="steamcmd",
+        )
 
         with patch("rwmod.queue.download_batch", return_value={"123": True}):
             _run_batch(q, cfg, item)
@@ -118,7 +130,11 @@ class TestQueueCancel:
         from rwmod.downloader import BatchResult, DownloadOutcome
         from rwmod.steamcmd import ErrorKind
 
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path,
+            download_engine="steamcmd",
+        )
         q = DownloadQueue()
         q.add(["111", "222"])
         items = list(q.items)
@@ -147,7 +163,11 @@ class TestQueueCancel:
         from rwmod.downloader import BatchResult, DownloadOutcome
         from rwmod.steamcmd import ErrorKind
 
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path,
+            download_engine="steamcmd",
+        )
         q = DownloadQueue()
         q.add(["111", "222"])
         items = list(q.items)
@@ -174,7 +194,11 @@ class TestQueueCancel:
         from rwmod.queue import MAX_INTERRUPT_RETRIES
         from rwmod.steamcmd import ErrorKind
 
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path,
+            download_engine="steamcmd",
+        )
         q = DownloadQueue()
         q.add(["222"])
         item = q.items[0]
@@ -233,7 +257,11 @@ class TestQueueCancel:
     def test_pause_stops_new_batches_until_resume(self, tmp_path: Path):
         import contextlib
 
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path,
+            download_engine="steamcmd",
+        )
         q = DownloadQueue()
         q.add(["111"])
         q.pause()
@@ -275,7 +303,11 @@ class TestQueueCancel:
         from rwmod.downloader import BatchResult, DownloadOutcome
         from rwmod.steamcmd import ErrorKind
 
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path,
+            download_engine="steamcmd",
+        )
         q = DownloadQueue()
         q.add(["111", "222"])
         items = list(q.items)
@@ -320,7 +352,7 @@ class TestQueueInstanceBatching:
                     backup_dir=tmp_path / f"Bak_{iid}",
                 )
             )
-        return Config(instances=instances, active_instance="default")
+        return Config(instances=instances, active_instance="default", download_engine="steamcmd")
 
     def test_worker_keeps_instances_in_separate_batches(self, tmp_path: Path, monkeypatch):
         import contextlib

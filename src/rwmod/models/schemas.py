@@ -69,6 +69,11 @@ class ConfigResponse(BaseModel):
     mods_dir_exists: bool
     instances: list[InstanceInfo] = Field(default_factory=list)
     active_instance: str = "default"
+    download_engine: str = "auto"
+    parallel_connections: int = 8
+    parallel_total_connections: int = 16
+    parallel_jobs: int = 2
+    parallel_exe_path: str = ""
 
 
 class InstanceCreateRequest(BaseModel):
@@ -100,6 +105,11 @@ class ConfigUpdateRequest(BaseModel):
     rimworld_dir: str | None = Field(default=None, max_length=4096)
     backup_dir: str | None = Field(default=None, max_length=4096)
     steam_api_key: str | None = Field(default=None, max_length=4096)
+    download_engine: Literal["auto", "parallel", "steamcmd"] | None = None
+    parallel_connections: int | None = None
+    parallel_total_connections: int | None = None
+    parallel_jobs: int | None = None
+    parallel_exe_path: str | None = Field(default=None, max_length=4096)
 
 
 # ── search ─────────────────────────────────────────────────────────
@@ -177,6 +187,13 @@ class ProfileSaveRequest(BaseModel):
     name: str = Field(default="", max_length=200)
 
 
+class ProfileDiffRequest(BaseModel):
+    """Two sides to compare: ``"@current"`` (live ModsConfig) or a profile name."""
+
+    left: str = Field(default="", max_length=200)
+    right: str = Field(default="", max_length=200)
+
+
 class TagRequest(BaseModel):
     tag: str = Field(default="", max_length=200)
 
@@ -222,6 +239,36 @@ class ModListItem(OpenModel):
     size_mb: float = 0.0
     size_pending: bool = False
     active: bool = False
+
+
+# ── update governance (v0.10): mod locks + pre-update preview ──────
+
+
+class ModLocksUpdateRequest(BaseModel):
+    """POST /api/mods/locks — the complete locked id list for the active instance."""
+
+    locked_ids: list[str]
+
+
+class ModLocksResponse(OpenModel):
+    instance_id: str
+    locked_ids: list[str] = Field(default_factory=list)
+
+
+class UpdatePreviewItem(OpenModel):
+    workshop_id: str
+    name: str
+    folder: str
+    locked: bool = False
+    remote_title: str = ""
+    time_updated: int | str | None = None
+
+
+class UpdatePreviewResponse(OpenModel):
+    updates: list[UpdatePreviewItem] = Field(default_factory=list)
+    total: int = 0
+    locked_count: int = 0
+    updatable_count: int = 0
 
 
 # ── queue ──────────────────────────────────────────────────────────
@@ -312,6 +359,96 @@ class EventClearResponse(OpenModel):
     deleted: int = 0
 
 
+# ── conflicts (parallel engine local-modification review) ──────────
+
+
+class ConflictFile(BaseModel):
+    """One locally-modified/added file awaiting an overwrite/keep decision."""
+
+    path: str
+    reason: str
+    old_sha1: str | None
+    new_sha1: str | None
+
+
+class ConflictItem(BaseModel):
+    """One pending conflict row (GET /api/conflicts)."""
+
+    id: int
+    instance_id: str
+    workshop_id: str
+    folder: str
+    staging_dir: str
+    manifest_id: str
+    files: list[ConflictFile]
+    status: str
+    created_at: int
+
+
+class ConflictsResponse(BaseModel):
+    conflicts: list[ConflictItem] = Field(default_factory=list)
+
+
+class ConflictDecision(BaseModel):
+    """Per-file choice: ``overwrite`` takes the new file, ``keep`` keeps local."""
+
+    path: str
+    action: Literal["overwrite", "keep"]
+
+
+class ConflictResolveRequest(BaseModel):
+    decisions: list[ConflictDecision]
+
+
+class ConflictResolveResponse(BaseModel):
+    ok: bool
+    id: int
+    status: str
+    installed: int
+
+
+# ── workshop cache (SteamCMD workshop content management) ──────────
+
+
+class WorkshopCacheItem(BaseModel):
+    """One cached workshop item directory under steamapps/workshop/content."""
+
+    workshop_id: str
+    bytes: int
+    files: int
+    modified_at: int
+    installed: bool
+    folder: str | None = None
+
+
+class WorkshopCacheResponse(BaseModel):
+    """GET /api/cache/workshop — cache usage and installed-state summary."""
+
+    content_dir: str
+    exists: bool
+    total_items: int
+    total_bytes: int
+    installed_items: int
+    installed_bytes: int
+    orphan_items: int
+    orphan_bytes: int
+    items: list[WorkshopCacheItem] = Field(default_factory=list)
+
+
+class WorkshopCacheCleanRequest(BaseModel):
+    """POST /api/cache/workshop/clean body (all fields optional)."""
+
+    workshop_ids: list[str] | None = None
+    orphan_only: bool = True
+
+
+class WorkshopCacheCleanResponse(BaseModel):
+    removed: int
+    freed_bytes: int
+    removed_ids: list[str] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list)
+
+
 # ── backups ────────────────────────────────────────────────────────
 
 
@@ -362,6 +499,22 @@ class ProfileSaveResponse(OpenModel):
     ok: bool = True
     msg: str = ""
     mod_count: int = 0
+
+
+class ProfileModEntry(BaseModel):
+    package_id: str
+    name: str = ""
+
+
+class ProfileDiffResponse(BaseModel):
+    left: str
+    right: str
+    left_count: int = 0
+    right_count: int = 0
+    only_left: list[ProfileModEntry] = Field(default_factory=list)
+    only_right: list[ProfileModEntry] = Field(default_factory=list)
+    common_count: int = 0
+    order_changed: bool = False
 
 
 # ── tags ───────────────────────────────────────────────────────────
@@ -517,6 +670,26 @@ class SaveAnalyzeResponse(OpenModel):
     filename: str | None = None
     mods: list[str] = Field(default_factory=list)
     mod_count: int = 0
+
+
+class SaveHealthIssue(BaseModel):
+    """One save-health finding (missing mod / version mismatch / load order)."""
+
+    code: str
+    severity: Literal["error", "warn", "info"]
+    message: str
+    mods: list[str] = Field(default_factory=list)
+    suggestion: str = ""
+
+
+class SaveHealthResponse(BaseModel):
+    """GET /api/saves/{save_name}/health — the save health verdict."""
+
+    save: str
+    game_version: str
+    total_mods: int
+    ok: bool
+    issues: list[SaveHealthIssue] = Field(default_factory=list)
 
 
 # ── dashboard ──────────────────────────────────────────────────────

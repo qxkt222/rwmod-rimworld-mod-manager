@@ -122,6 +122,13 @@ def _async_noop_result(payload: dict):
     return _run
 
 
+def _raise_workshop_error(_mods_dir: str) -> None:
+    """Stub for ``check_mod_updates`` that simulates a total Steam API failure."""
+    from rwmod.errors import WorkshopError
+
+    raise WorkshopError("offline")
+
+
 async def _async_method_noop(*_args: Any, **_kwargs: Any) -> None:
     """Class-attribute stub for an async method (survives binding)."""
     return None
@@ -321,6 +328,13 @@ FAILURE_CASES: list[dict] = [
         "status": 404,
     },
     {
+        "label": "save health not found",
+        "method": "GET",
+        "template": "/api/saves/{save_name}/health",
+        "url": "/api/saves/does-not-exist/health",
+        "status": 404,
+    },
+    {
         "label": "upload oversized modlist",
         "method": "POST",
         "template": "/api/import/file",
@@ -484,6 +498,22 @@ FAILURE_CASES: list[dict] = [
         "status": 404,
     },
     {
+        "label": "profiles diff missing",
+        "method": "POST",
+        "template": "/api/profiles/diff",
+        "url": "/api/profiles/diff",
+        "kwargs": {"json": {"left": "nope", "right": "also-nope"}},
+        "status": 404,
+    },
+    {
+        "label": "profiles diff empty side",
+        "method": "POST",
+        "template": "/api/profiles/diff",
+        "url": "/api/profiles/diff",
+        "kwargs": {"json": {"left": "@current", "right": ""}},
+        "status": 400,
+    },
+    {
         "label": "profiles delete missing",
         "method": "DELETE",
         "template": "/api/profiles/{name}",
@@ -507,6 +537,54 @@ FAILURE_CASES: list[dict] = [
                 RuntimeError("offline")
             )
         },
+        "status": 502,
+    },
+    {
+        "label": "conflict resolve missing",
+        "method": "POST",
+        "template": "/api/conflicts/{id}/resolve",
+        "url": "/api/conflicts/999999/resolve",
+        "kwargs": {"json": {"decisions": []}},
+        "status": 404,
+    },
+    {
+        "label": "workshop cache clean bad body",
+        "method": "POST",
+        "template": "/api/cache/workshop/clean",
+        "url": "/api/cache/workshop/clean",
+        "kwargs": {"json": {"workshop_ids": "123"}},
+        "status": 422,
+    },
+    {
+        "label": "workshop cache clean missing dir",
+        "method": "POST",
+        "template": "/api/cache/workshop/clean",
+        "url": "/api/cache/workshop/clean",
+        "kwargs": {"json": {"orphan_only": False}},
+        "status": 400,
+    },
+    {
+        "label": "mod locks non-numeric id",
+        "method": "POST",
+        "template": "/api/mods/locks",
+        "url": "/api/mods/locks",
+        "kwargs": {"json": {"locked_ids": ["abc"]}},
+        "status": 422,
+    },
+    {
+        "label": "mod locks wrong type",
+        "method": "POST",
+        "template": "/api/mods/locks",
+        "url": "/api/mods/locks",
+        "kwargs": {"json": {"locked_ids": "123"}},
+        "status": 422,
+    },
+    {
+        "label": "update preview check fails",
+        "method": "GET",
+        "template": "/api/auto-update/preview",
+        "url": "/api/auto-update/preview",
+        "patches": {"rwmod.workshop.check_mod_updates": _raise_workshop_error},
         "status": 502,
     },
 ]
@@ -548,6 +626,25 @@ SUCCESS_CASES: list[dict] = [
         "method": "GET",
         "template": "/api/mods/check-updates",
         "url": "/api/mods/check-updates",
+    },
+    {
+        "label": "mods locks get",
+        "method": "GET",
+        "template": "/api/mods/locks",
+        "url": "/api/mods/locks",
+    },
+    {
+        "label": "mods locks post",
+        "method": "POST",
+        "template": "/api/mods/locks",
+        "url": "/api/mods/locks",
+        "kwargs": {"json": {"locked_ids": ["111", "111", "222"]}},
+    },
+    {
+        "label": "auto-update preview",
+        "method": "GET",
+        "template": "/api/auto-update/preview",
+        "url": "/api/auto-update/preview",
     },
     {
         "label": "mods health",
@@ -752,6 +849,18 @@ SUCCESS_CASES: list[dict] = [
         "url": "/api/profiles/save",
         "kwargs": {"json": {"name": "probe"}},
     },
+    {
+        "label": "profiles diff",
+        "method": "POST",
+        "template": "/api/profiles/diff",
+        "url": "/api/profiles/diff",
+        "kwargs": {"json": {"left": "@current", "right": "probe"}},
+        "patches": {
+            "rwmod.routers.profiles._resolve_active_mod_ids": lambda ref, cfg: (
+                ["a.b", "c.d"] if ref == "@current" else ["c.d", "e.f"]
+            )
+        },
+    },
     {"label": "tags list", "method": "GET", "template": "/api/tags", "url": "/api/tags"},
     {
         "label": "tags by tag",
@@ -931,6 +1040,33 @@ SUCCESS_CASES: list[dict] = [
         "kwargs": {"files": None},
         "build_bundle": True,
     },
+    {
+        "label": "conflicts list",
+        "method": "GET",
+        "template": "/api/conflicts",
+        "url": "/api/conflicts",
+    },
+    {
+        "label": "workshop cache",
+        "method": "GET",
+        "template": "/api/cache/workshop",
+        "url": "/api/cache/workshop",
+    },
+    {
+        "label": "workshop cache clean",
+        "method": "POST",
+        "template": "/api/cache/workshop/clean",
+        "url": "/api/cache/workshop/clean",
+        "kwargs": {"json": {}},
+        "patches": {
+            "rwmod.routers.cache.clean_workshop_cache": lambda *a, **k: {
+                "removed": 0,
+                "freed_bytes": 0,
+                "removed_ids": [],
+                "skipped": [],
+            }
+        },
+    },
 ]
 
 
@@ -943,6 +1079,7 @@ def _covered_ops() -> set[tuple[str, str]]:
         ("POST", "/api/transfer/export"),  # binary body, dedicated test
         ("POST", "/api/rimsort/apply"),  # file mutation, dedicated test
         ("GET", "/api/rimsort/check-order"),  # dedicated test with a real file
+        ("GET", "/api/saves/{save_name}/health"),  # dedicated test with a real save file
         # Steam DB endpoints: dedicated tests mock the 47 MB download / cache.
         ("POST", "/api/rimsort/steamdb/refresh"),
         ("GET", "/api/rimsort/steamdb/status"),
@@ -1106,6 +1243,27 @@ class TestSuccessBodiesCarryNoErrorKey:
             "rimworld_version": None,
             "groups": {},
         }
+
+    def test_save_health_reports_missing_mods_for_a_real_file(self, client: TestClient, cfg):
+        """Dedicated success probe for GET /api/saves/{save_name}/health.
+
+        The route only resolves save names found under the configured Saves
+        directory, so the table cannot create the fixture it needs.
+        """
+        saves_dir = cfg.rimworld_dir / "Saves"
+        saves_dir.mkdir(parents=True, exist_ok=True)
+        (saves_dir / "Probe.rws").write_text(
+            "<savegame><gameVersion>1.5.4297 rev1117</gameVersion>"
+            "<modIds><li>author.missing</li></modIds></savegame>",
+            encoding="utf-8",
+        )
+        body = _assert_200_data(client.get("/api/saves/Probe/health"))
+        assert set(body) == {"save", "game_version", "total_mods", "ok", "issues"}
+        assert body["save"] == "Probe.rws"
+        assert body["game_version"] == "1.5.4297 rev1117"
+        assert body["total_mods"] == 1
+        assert body["ok"] is False
+        assert body["issues"][0]["code"] == "missing_mod"
 
 
 # ── 4. auth posture (matrix in the task brief does not match this revision) ──

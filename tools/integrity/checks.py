@@ -22,7 +22,7 @@ HTTP_METHODS = ("get", "post", "put", "patch", "delete", "options", "head", "tra
 #: Schema version this gate expects. Kept explicit rather than only comparing
 #: against ``db.SCHEMA_VERSION``: a migration that is added but never bumped
 #: (or a stale checkout) must fail here instead of silently accepting v4.
-EXPECTED_SCHEMA_VERSION = 5
+EXPECTED_SCHEMA_VERSION = 6
 
 #: Tables every freshly migrated database must contain.
 CORE_TABLES = frozenset(
@@ -34,6 +34,8 @@ CORE_TABLES = frozenset(
         "download_queue",
         "download_queue_flags",
         "events",
+        "installed_manifests",
+        "pending_conflicts",
     }
 )
 

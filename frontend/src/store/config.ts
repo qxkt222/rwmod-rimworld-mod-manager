@@ -7,7 +7,7 @@
 import { create } from "zustand";
 
 import { api, toMessage } from "../api/client";
-import type { ConfigData, InstanceData, SteamcmdCheck } from "../api/types";
+import type { ConfigData, ConfigPatch, InstanceData, SteamcmdCheck } from "../api/types";
 import { bump } from "./bus";
 import { useModsStore } from "./mods";
 
@@ -26,7 +26,7 @@ interface ConfigState {
   load: () => Promise<void>;
   refreshStatus: () => Promise<void>;
   checkSteamcmd: () => Promise<void>;
-  save: (patch: Record<string, unknown>) => Promise<void>;
+  save: (patch: ConfigPatch) => Promise<void>;
   createInstance: (payload: Record<string, unknown>) => Promise<void>;
   activateInstance: (id: string) => Promise<void>;
   deleteInstance: (id: string) => Promise<void>;

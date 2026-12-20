@@ -28,7 +28,11 @@ def _isolated_db(tmp_path: Path):
 
 
 def _cfg(tmp_path: Path) -> Config:
-    return Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path)
+    return Config(
+        steamcmd_path=tmp_path / "steamcmd.exe",
+        mods_dir=tmp_path,
+        download_engine="steamcmd",
+    )
 
 
 def _run_batch(q: DownloadQueue, cfg: Config, item: QueueItem) -> None:

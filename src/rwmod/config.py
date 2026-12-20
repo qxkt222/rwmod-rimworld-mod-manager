@@ -61,6 +61,54 @@ DEFAULT_INSTANCE_ID = "default"
 #: have planted in mods_dir) would be arbitrary code execution.
 ALLOWED_STEAMCMD_NAMES = frozenset({"steamcmd.exe", "steamcmd.sh", "steamcmd"})
 
+#: Download engines selectable via ``download_engine`` (v0.10).
+#: ``auto`` and ``parallel`` share the same fallback chain
+#: (parallel → SteamCMD single-mod → Skymods); ``steamcmd`` keeps the old path.
+ALLOWED_DOWNLOAD_ENGINES = frozenset({"auto", "parallel", "steamcmd"})
+
+#: Numeric bounds for the parallel downloader settings.
+PARALLEL_CONNECTIONS_RANGE = (1, 32)
+PARALLEL_TOTAL_CONNECTIONS_RANGE = (1, 64)
+PARALLEL_JOBS_RANGE = (1, 8)
+
+
+_LOCKED_ID_RE = re.compile(r"[0-9]+")
+
+
+def _clean_locked_mods(raw: object) -> list[str]:
+    """Keep only ASCII-digit workshop ids, de-duplicated in order.
+
+    A hand-edited / malformed ``locked_mods`` value (wrong type, URLs, full
+    width digits) is tolerated at load time: bad entries are dropped rather
+    than failing the whole config. The POST route is stricter and rejects
+    invalid ids outright.
+    """
+    if not isinstance(raw, (list, tuple)):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if isinstance(item, str) and _LOCKED_ID_RE.fullmatch(item) and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def _coerce_int(value: object, default: int) -> int:
+    """Best-effort int for hand-edited TOML values; bad types fall back."""
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError:
+            return default
+    return default
+
 
 def is_allowed_steamcmd_name(path: Path | str) -> bool:
     """True if the basename is a SteamCMD executable (case-insensitive)."""
@@ -88,6 +136,10 @@ class InstanceConfig:
     rimworld_dir: Path = field(default_factory=lambda: Path("D:/RimWorld"))
     backup_dir: Path | None = None
     config_dir: Path | None = None
+    #: Workshop ids the one-click updater must skip for this instance. Kept in
+    #: the instance (not the global settings) so two installs can lock
+    #: different mods.
+    locked_mods: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.steamcmd_path = Path(self.steamcmd_path)
@@ -95,6 +147,7 @@ class InstanceConfig:
         self.rimworld_dir = Path(self.rimworld_dir)
         self.backup_dir = Path(self.backup_dir) if self.backup_dir else self.mods_dir / "_backups"
         self.config_dir = Path(self.config_dir) if self.config_dir else None
+        self.locked_mods = _clean_locked_mods(self.locked_mods)
 
 
 class Config:
@@ -138,6 +191,11 @@ class Config:
         config_dir: Path | None = None,
         enable_steam_db: bool = False,
         steam_db_max_bytes: int = STEAM_DB_MAX_BYTES,
+        download_engine: str = "auto",
+        parallel_connections: int = 8,
+        parallel_total_connections: int = 16,
+        parallel_jobs: int = 2,
+        parallel_exe_path: str = "",
         *,
         instances: list[InstanceConfig] | None = None,
         active_instance: str | None = None,
@@ -176,6 +234,14 @@ class Config:
         # downloading is always an explicit POST /api/rimsort/steamdb/refresh.
         self.enable_steam_db = enable_steam_db
         self.steam_db_max_bytes = max(1, int(steam_db_max_bytes))
+        # v0.10: parallel download engine settings. Ranges are enforced by
+        # validate() (loaded values are kept verbatim so a bad hand-edited
+        # config fails loudly there instead of being silently clamped).
+        self.download_engine = str(download_engine)
+        self.parallel_connections = _coerce_int(parallel_connections, 8)
+        self.parallel_total_connections = _coerce_int(parallel_total_connections, 16)
+        self.parallel_jobs = _coerce_int(parallel_jobs, 2)
+        self.parallel_exe_path = str(parallel_exe_path or "")
 
     # ── instance accessors ─────────────────────────────────────────
 
@@ -321,6 +387,15 @@ class Config:
     def config_dir(self, value: Path | None) -> None:
         self.active.config_dir = Path(value) if value is not None else None
 
+    @property
+    def locked_mods(self) -> list[str]:
+        """Workshop ids locked (excluded from one-click update) for the active instance."""
+        return self.active.locked_mods
+
+    @locked_mods.setter
+    def locked_mods(self, value: list[str]) -> None:
+        self.active.locked_mods = _clean_locked_mods(value)
+
     # ── persistence ────────────────────────────────────────────────
 
     @classmethod
@@ -373,6 +448,13 @@ class Config:
                     enable_skymods=bool(data.get("enable_skymods", False)),
                     enable_steam_db=bool(data.get("enable_steam_db", False)),
                     steam_db_max_bytes=int(data.get("steam_db_max_bytes", STEAM_DB_MAX_BYTES)),
+                    download_engine=str(data.get("download_engine", "auto") or "auto"),
+                    parallel_connections=_coerce_int(data.get("parallel_connections", 8), 8),
+                    parallel_total_connections=_coerce_int(
+                        data.get("parallel_total_connections", 16), 16
+                    ),
+                    parallel_jobs=_coerce_int(data.get("parallel_jobs", 2), 2),
+                    parallel_exe_path=str(data.get("parallel_exe_path", "") or ""),
                     instances=instances,
                     active_instance=str(data.get("active_instance", "")),
                 )
@@ -397,6 +479,13 @@ class Config:
                 config_dir=Path(data["config_dir"]) if data.get("config_dir") else None,
                 enable_steam_db=bool(data.get("enable_steam_db", False)),
                 steam_db_max_bytes=int(data.get("steam_db_max_bytes", STEAM_DB_MAX_BYTES)),
+                download_engine=str(data.get("download_engine", "auto") or "auto"),
+                parallel_connections=_coerce_int(data.get("parallel_connections", 8), 8),
+                parallel_total_connections=_coerce_int(
+                    data.get("parallel_total_connections", 16), 16
+                ),
+                parallel_jobs=_coerce_int(data.get("parallel_jobs", 2), 2),
+                parallel_exe_path=str(data.get("parallel_exe_path", "") or ""),
             )
         return cls(steamcmd_path=builtin)
 
@@ -429,6 +518,7 @@ class Config:
                     rimworld_dir=Path(str(rw_raw)) if rw_raw else Path("D:/RimWorld"),
                     backup_dir=Path(str(item["backup_dir"])) if item.get("backup_dir") else None,
                     config_dir=Path(str(item["config_dir"])) if item.get("config_dir") else None,
+                    locked_mods=_clean_locked_mods(item.get("locked_mods")),
                 )
             )
             seen.add(iid)
@@ -463,6 +553,16 @@ class Config:
             lines.append("enable_steam_db = true")
         if self.steam_db_max_bytes != STEAM_DB_MAX_BYTES:
             lines.append(f"steam_db_max_bytes = {self.steam_db_max_bytes}")
+        if self.download_engine != "auto":
+            lines.append(f'download_engine = "{_esc(self.download_engine)}"')
+        if self.parallel_connections != 8:
+            lines.append(f"parallel_connections = {self.parallel_connections}")
+        if self.parallel_total_connections != 16:
+            lines.append(f"parallel_total_connections = {self.parallel_total_connections}")
+        if self.parallel_jobs != 2:
+            lines.append(f"parallel_jobs = {self.parallel_jobs}")
+        if self.parallel_exe_path:
+            lines.append(f'parallel_exe_path = "{_esc(self.parallel_exe_path)}"')
 
         for inst in self._instances:
             lines.append("")
@@ -476,6 +576,9 @@ class Config:
                 lines.append(f'backup_dir = "{_esc(inst.backup_dir.as_posix())}"')
             if inst.config_dir is not None:
                 lines.append(f'config_dir = "{_esc(inst.config_dir.as_posix())}"')
+            if inst.locked_mods:
+                ids = ", ".join(f'"{_esc(mid)}"' for mid in inst.locked_mods)
+                lines.append(f"locked_mods = [{ids}]")
 
         self.CONFIG_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
         # ── invalidate the in-process cache so the next load() sees new values ──
@@ -505,6 +608,22 @@ class Config:
             )
         if not self.steamcmd_path.exists():
             raise ConfigError(f"SteamCMD not found: {self.steamcmd_path}")
+        if self.download_engine not in ALLOWED_DOWNLOAD_ENGINES:
+            allowed = "/".join(sorted(ALLOWED_DOWNLOAD_ENGINES))
+            raise ConfigError(f"download_engine 必须是 {allowed} 之一: {self.download_engine!r}")
+        lo, hi = PARALLEL_CONNECTIONS_RANGE
+        if not lo <= self.parallel_connections <= hi:
+            raise ConfigError(
+                f"parallel_connections 超出范围 {lo}..{hi}: {self.parallel_connections}"
+            )
+        lo, hi = PARALLEL_TOTAL_CONNECTIONS_RANGE
+        if not lo <= self.parallel_total_connections <= hi:
+            raise ConfigError(
+                f"parallel_total_connections 超出范围 {lo}..{hi}: {self.parallel_total_connections}"
+            )
+        lo, hi = PARALLEL_JOBS_RANGE
+        if not lo <= self.parallel_jobs <= hi:
+            raise ConfigError(f"parallel_jobs 超出范围 {lo}..{hi}: {self.parallel_jobs}")
         self.mods_dir.mkdir(parents=True, exist_ok=True)
 
     # ── in-process cache state ──────────────────────────────────────

@@ -1,6 +1,7 @@
 """Mods router — listing, health, compatibility, export, collection-export, disk usage."""
 
 import asyncio
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -16,12 +17,21 @@ from rwmod.metadata import package_id_key, read_mod_metadata
 from rwmod.mod_cache import get_cached_mods
 from rwmod.mod_health_check import get_health
 from rwmod.mod_sizes import get_sizes, is_pending
-from rwmod.models.schemas import DownloadRequest, FoldersRequest, ModListItem
+from rwmod.models.schemas import (
+    DownloadRequest,
+    FoldersRequest,
+    ModListItem,
+    ModLocksResponse,
+    ModLocksUpdateRequest,
+)
 from rwmod.routers.download import _dl_semaphore
 from rwmod.utils import extract_mod_id
 from rwmod.workshop import check_mod_updates
 
 router = APIRouter(prefix="/api/mods", tags=["mods"])
+
+#: Workshop ids are ASCII digits only (same rule as ``utils.extract_mod_id``).
+_WORKSHOP_ID_RE = re.compile(r"[0-9]+")
 
 
 class ActiveModsRequest(BaseModel):
@@ -243,6 +253,55 @@ def check_updates(
     # The result dict already has the wire shape: updates / partial /
     # failed_batches / total_batches. A fully failed check raises (502).
     return check_mod_updates(str(cfg.mods_dir))
+
+
+# ── mod locks (v0.10 update governance) ───────────────────────────
+# Locked ids are stored per instance in ~/.rwmod.toml ([[instances]]), not in
+# GET /api/config: that response's key set is a pinned contract.
+
+
+def _unprocessable(detail: str) -> ValidationError:
+    """A ``ValidationError`` carrying the locks API's 422 status."""
+    err = ValidationError(detail)
+    err.status_code = 422
+    return err
+
+
+@router.get("/locks", response_model=ModLocksResponse)
+def get_mod_locks(
+    cfg: Config = Depends(get_config),
+):
+    return ModLocksResponse(
+        instance_id=cfg.active_instance,
+        locked_ids=list(cfg.locked_mods),
+    )
+
+
+@router.post("/locks", response_model=ModLocksResponse)
+def set_mod_locks(
+    payload: ModLocksUpdateRequest,
+    cfg: Config = Depends(get_config),
+):
+    """Replace the active instance's locked workshop ids (validated + deduped)."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    invalid: list[str] = []
+    for raw in payload.locked_ids:
+        if not isinstance(raw, str) or not _WORKSHOP_ID_RE.fullmatch(raw):
+            invalid.append(str(raw))
+            continue
+        if raw not in seen:
+            seen.add(raw)
+            cleaned.append(raw)
+    if invalid:
+        raise _unprocessable(f"锁定列表包含非法 Workshop ID: {', '.join(invalid)}")
+
+    cfg.locked_mods = cleaned
+    cfg.save()
+    return ModLocksResponse(
+        instance_id=cfg.active_instance,
+        locked_ids=list(cfg.locked_mods),
+    )
 
 
 # ── health (persistent cache — hits Steam API for 600+ mods) ──────

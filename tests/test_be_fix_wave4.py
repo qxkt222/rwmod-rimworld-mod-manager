@@ -36,7 +36,7 @@ def _cfg(tmp_path: Path) -> Config:
     exe = tmp_path / "steamcmd" / "steamcmd.exe"
     exe.parent.mkdir(parents=True, exist_ok=True)
     exe.touch()
-    cfg = Config(steamcmd_path=exe, mods_dir=tmp_path / "Mods")
+    cfg = Config(steamcmd_path=exe, mods_dir=tmp_path / "Mods", download_engine="steamcmd")
     cfg.mods_dir.mkdir(parents=True, exist_ok=True)
     cfg.backup_dir = tmp_path / "Backups"
     return cfg

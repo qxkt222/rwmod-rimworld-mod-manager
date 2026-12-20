@@ -9,11 +9,14 @@
     "DELETE /api/tags/{mod_folder}/{tag}",
     "GET /",
     "GET /api/auto-check/result",
+    "GET /api/auto-update/preview",
     "GET /api/auto-update/status",
     "GET /api/backups",
+    "GET /api/cache/workshop",
     "GET /api/collection/preview/{collection_id}",
     "GET /api/compat/check",
     "GET /api/config",
+    "GET /api/conflicts",
     "GET /api/dashboard",
     "GET /api/download/stream",
     "GET /api/events",
@@ -30,6 +33,7 @@
     "GET /api/mods/export-collection",
     "GET /api/mods/health",
     "GET /api/mods/localization",
+    "GET /api/mods/locks",
     "GET /api/onboarding/check",
     "GET /api/profiles",
     "GET /api/queue",
@@ -37,6 +41,7 @@
     "GET /api/rimsort/steamdb/status",
     "GET /api/saves",
     "GET /api/saves/{save_name}",
+    "GET /api/saves/{save_name}/health",
     "GET /api/search",
     "GET /api/status",
     "GET /api/steamcmd/check",
@@ -50,9 +55,11 @@
     "POST /api/auto-update/run",
     "POST /api/backups/cleanup",
     "POST /api/backups/{workshop_id}/restore",
+    "POST /api/cache/workshop/clean",
     "POST /api/config",
     "POST /api/config/instances",
     "POST /api/config/instances/{instance_id}/activate",
+    "POST /api/conflicts/{id}/resolve",
     "POST /api/download",
     "POST /api/events",
     "POST /api/events/clear",
@@ -68,6 +75,8 @@
     "POST /api/mods/batch/download",
     "POST /api/mods/dependencies",
     "POST /api/mods/import-local",
+    "POST /api/mods/locks",
+    "POST /api/profiles/diff",
     "POST /api/profiles/save",
     "POST /api/profiles/{name}/restore",
     "POST /api/queue/add",
@@ -117,8 +126,10 @@
     },
     "download": {
       "api": [
+        "GET /api/cache/workshop",
         "GET /api/collection/preview/{collection_id}",
         "GET /api/download/stream",
+        "POST /api/cache/workshop/clean",
         "POST /api/download",
         "POST /api/import/collection"
       ],
@@ -159,6 +170,7 @@
     },
     "update": {
       "api": [
+        "GET /api/auto-update/preview",
         "GET /api/auto-update/status",
         "GET /api/mods/check-updates",
         "POST /api/auto-update/run"
@@ -180,11 +192,13 @@
         "GET /api/mods/export-collection",
         "GET /api/mods/health",
         "GET /api/mods/localization",
+        "GET /api/mods/locks",
         "POST /api/mods/active",
         "POST /api/mods/batch/delete",
         "POST /api/mods/batch/download",
         "POST /api/mods/dependencies",
-        "POST /api/mods/import-local"
+        "POST /api/mods/import-local",
+        "POST /api/mods/locks"
       ],
       "cli": [
         "list"
@@ -216,6 +230,7 @@
       "api": [
         "DELETE /api/profiles/{name}",
         "GET /api/profiles",
+        "POST /api/profiles/diff",
         "POST /api/profiles/save",
         "POST /api/profiles/{name}/restore"
       ],
@@ -243,6 +258,7 @@
       "api": [
         "GET /api/saves",
         "GET /api/saves/{save_name}",
+        "GET /api/saves/{save_name}/health",
         "POST /api/saves/analyze",
         "POST /api/saves/{save_name}/download-missing"
       ],
@@ -332,6 +348,13 @@
         "POST /api/events/clear"
       ],
       "cli": []
+    },
+    "conflicts": {
+      "api": [
+        "GET /api/conflicts",
+        "POST /api/conflicts/{id}/resolve"
+      ],
+      "cli": []
     }
   },
   "schemas": {
@@ -394,20 +417,63 @@
     "ConfigResponse": [
       "active_instance",
       "backup_dir",
+      "download_engine",
       "has_steam_api_key",
       "instances",
       "mods_dir",
       "mods_dir_exists",
+      "parallel_connections",
+      "parallel_exe_path",
+      "parallel_jobs",
+      "parallel_total_connections",
       "rimworld_dir",
       "steamcmd_exists",
       "steamcmd_path"
     ],
     "ConfigUpdateRequest": [
       "backup_dir",
+      "download_engine",
       "mods_dir",
+      "parallel_connections",
+      "parallel_exe_path",
+      "parallel_jobs",
+      "parallel_total_connections",
       "rimworld_dir",
       "steam_api_key",
       "steamcmd_path"
+    ],
+    "ConflictDecision": [
+      "action",
+      "path"
+    ],
+    "ConflictFile": [
+      "new_sha1",
+      "old_sha1",
+      "path",
+      "reason"
+    ],
+    "ConflictItem": [
+      "created_at",
+      "files",
+      "folder",
+      "id",
+      "instance_id",
+      "manifest_id",
+      "staging_dir",
+      "status",
+      "workshop_id"
+    ],
+    "ConflictResolveRequest": [
+      "decisions"
+    ],
+    "ConflictResolveResponse": [
+      "id",
+      "installed",
+      "ok",
+      "status"
+    ],
+    "ConflictsResponse": [
+      "conflicts"
     ],
     "DashboardHealth": [
       "abandoned",
@@ -537,6 +603,13 @@
       "tags",
       "workshop_id"
     ],
+    "ModLocksResponse": [
+      "instance_id",
+      "locked_ids"
+    ],
+    "ModLocksUpdateRequest": [
+      "locked_ids"
+    ],
     "ModSearchItem": [
       "author",
       "description",
@@ -621,6 +694,20 @@
     "OkResponse": [
       "ok"
     ],
+    "ProfileDiffRequest": [
+      "left",
+      "right"
+    ],
+    "ProfileDiffResponse": [
+      "common_count",
+      "left",
+      "left_count",
+      "only_left",
+      "only_right",
+      "order_changed",
+      "right",
+      "right_count"
+    ],
     "ProfileItem": [
       "mod_count",
       "name",
@@ -630,6 +717,10 @@
     "ProfileListResponse": [
       "modsconfig_path",
       "profiles"
+    ],
+    "ProfileModEntry": [
+      "name",
+      "package_id"
     ],
     "ProfileSaveRequest": [
       "name"
@@ -706,6 +797,20 @@
       "total_mods",
       "unused_by_save"
     ],
+    "SaveHealthIssue": [
+      "code",
+      "message",
+      "mods",
+      "severity",
+      "suggestion"
+    ],
+    "SaveHealthResponse": [
+      "game_version",
+      "issues",
+      "ok",
+      "save",
+      "total_mods"
+    ],
     "SaveListResponse": [
       "saves"
     ],
@@ -775,12 +880,55 @@
       "include_backups",
       "include_secrets"
     ],
+    "UpdatePreviewItem": [
+      "folder",
+      "locked",
+      "name",
+      "remote_title",
+      "time_updated",
+      "workshop_id"
+    ],
+    "UpdatePreviewResponse": [
+      "locked_count",
+      "total",
+      "updatable_count",
+      "updates"
+    ],
     "ValidationError": [
       "ctx",
       "input",
       "loc",
       "msg",
       "type"
+    ],
+    "WorkshopCacheCleanRequest": [
+      "orphan_only",
+      "workshop_ids"
+    ],
+    "WorkshopCacheCleanResponse": [
+      "freed_bytes",
+      "removed",
+      "removed_ids",
+      "skipped"
+    ],
+    "WorkshopCacheItem": [
+      "bytes",
+      "files",
+      "folder",
+      "installed",
+      "modified_at",
+      "workshop_id"
+    ],
+    "WorkshopCacheResponse": [
+      "content_dir",
+      "exists",
+      "installed_bytes",
+      "installed_items",
+      "items",
+      "orphan_bytes",
+      "orphan_items",
+      "total_bytes",
+      "total_items"
     ],
     "ErrorResponse": [
       "detail",

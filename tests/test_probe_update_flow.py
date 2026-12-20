@@ -70,7 +70,11 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     mods_dir = tmp_path / "Mods"
     mods_dir.mkdir()
-    cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=mods_dir)
+    cfg = Config(
+        steamcmd_path=tmp_path / "steamcmd.exe",
+        mods_dir=mods_dir,
+        download_engine="steamcmd",
+    )
     cfg.backup_dir = tmp_path / "Backups"  # never the default D:/RimWorld/Mods/_backups
 
     ns = SimpleNamespace(tmp=tmp_path, home=home, db=db_mod, cfg=cfg, mods_dir=mods_dir)

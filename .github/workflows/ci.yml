@@ -158,6 +158,16 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install Python dependencies
         run: uv sync
+      # v0.10: rwmod.spec walks parallel-downloader/dist/ and rwmod.iss installs
+      # it; dist/ is gitignored, so test and publish the C# engine here first
+      # (same commands as parallel-downloader/README.md).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Test and publish the C# parallel downloader
+        run: |
+          dotnet test parallel-downloader/tests/rwmod-parallel.Tests.csproj
+          dotnet publish parallel-downloader/rwmod-parallel.csproj -c Release -r win-x64 --self-contained true -o parallel-downloader/dist
       # The ubuntu `test` job cannot catch Windows-only path semantics
       # (`C:Windows` drive-relative paths, `\\?\` prefixes, NTFS ADS, CRLF).
       # Run the suite here too, before the packaging build.

@@ -10,12 +10,18 @@
  * Anchors are canonical testids: `field-mod-input`, `action-download`,
  * `field-force-download`, `status-dependency-preview`,
  * `status-download-progress`, `status-download-progress-bar`,
- * `status-download-current`, `status-download-error`, `list-log` and
- * `action-clear-log`. The legacy ids are gone.
+ * `status-download-current`, `status-download-error`, `list-log`,
+ * `action-clear-log`, and the workshop-cache block
+ * (`workshop-cache-section`, `action-refresh-workshop-cache`,
+ * `action-clean-workshop-cache`, `item-cache-<workshopId>`,
+ * `status-cache-empty`, `status-cache-summary`). The legacy ids are gone.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { request, toMessage } from "../api/client";
+import { api, request, toMessage } from "../api/client";
+import type { WorkshopCacheResponse } from "../api/types";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { fmtBytes } from "../dom";
 import { bump } from "../store/bus";
 import { appendEvent } from "../store/events";
 import { useModsStore } from "../store/mods";
@@ -55,6 +61,11 @@ export function DownloadPanel() {
   const [logLines, setLogLines] = useState<string[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [cache, setCache] = useState<WorkshopCacheResponse | null>(null);
+  const [cacheLoading, setCacheLoading] = useState(false);
+  const [cacheError, setCacheError] = useState<string | null>(null);
+  const [cleanOpen, setCleanOpen] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
 
   const pendingRef = useRef<string[]>([]);
   const forceRef = useRef(false);
@@ -151,8 +162,7 @@ export function DownloadPanel() {
   }, [streaming, lines.length]);
 
   // Dependency preview — 500ms debounce, same as the legacy panel.
-  useEffect(() => {
-    const raw = input.trim();
+  useEffect(() => {    const raw = input.trim();
     if (!raw) {
       setDeps(null);
       setDepsLoading(false);
@@ -181,6 +191,44 @@ export function DownloadPanel() {
       clearTimeout(timer);
     };
   }, [input]);
+
+  const loadCache = useCallback(() => {
+    setCacheLoading(true);
+    setCacheError(null);
+    return api
+      .getWorkshopCache()
+      .then((data) => {
+        setCache(data);
+      })
+      .catch((error) => {
+        setCache(null);
+        setCacheError(toMessage(error));
+      })
+      .finally(() => {
+        setCacheLoading(false);
+      });
+  }, []);
+
+  // Load the workshop cache summary once when the panel mounts.
+  useEffect(() => {
+    void loadCache();
+  }, [loadCache]);
+
+  const confirmCleanCache = async () => {
+    if (cleaning) return;
+    setCleaning(true);
+    try {
+      const result = await api.cleanWorkshopCache({ orphan_only: true });
+      setCleanOpen(false);
+      notify.success(`已清理 ${result.removed} 项缓存，释放 ${fmtBytes(result.freed_bytes)}`);
+      bump("dashboard");
+      await loadCache();
+    } catch (error) {
+      notify.error(toMessage(error));
+    } finally {
+      setCleaning(false);
+    }
+  };
 
   const handleDownload = () => {
     const raw = input.trim();
@@ -305,6 +353,80 @@ export function DownloadPanel() {
         )}
       </div>
 
+      <section className="pa-section" data-testid="workshop-cache-section">
+        <div className="pa-section__head">
+          <span className="section-title">Workshop 缓存</span>
+          <span className="pa-cache-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-testid="action-refresh-workshop-cache"
+              disabled={cacheLoading}
+              onClick={() => void loadCache()}
+            >
+              {cacheLoading ? "刷新中..." : "刷新"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-testid="action-clean-workshop-cache"
+              disabled={cleaning || !cache?.exists || (cache?.orphan_items ?? 0) <= 0}
+              onClick={() => setCleanOpen(true)}
+            >
+              清理未安装缓存
+            </button>
+          </span>
+        </div>
+
+        {cacheError ? (
+          <div className="pa-status-banner pa-status-banner--danger" role="alert">
+            {cacheError}
+          </div>
+        ) : cache === null ? (
+          <span className="muted pa-cache-summary">加载中...</span>
+        ) : !cache.exists ? (
+          <div className="muted pa-cache-summary" data-testid="status-cache-empty">
+            未找到 Workshop 缓存目录
+          </div>
+        ) : (
+          <>
+            <div className="pa-cache-summary" data-testid="status-cache-summary">
+              <span>共 {cache.total_items} 项</span>
+              <span className="muted"> · 占用 {fmtBytes(cache.total_bytes)}</span>
+              <span className="muted">
+                {" "}
+                · 未安装 {cache.orphan_items} 项（{fmtBytes(cache.orphan_bytes)}）
+              </span>
+            </div>
+            {cache.items.length > 0 ? (
+              <div className="pa-cache-list list" data-testid="list-cache-items">
+                {cache.items.map((item) => (
+                  <div
+                    className="list-row pa-cache-row"
+                    key={item.workshop_id}
+                    data-testid={`item-cache-${item.workshop_id}`}
+                  >
+                    <span className="mono pa-cache-id">{item.workshop_id}</span>
+                    <span className="list-row__meta">
+                      {fmtBytes(item.bytes)} · {item.files} 个文件
+                    </span>
+                    <span className="pa-cache-state">
+                      {item.installed ? (
+                        <span className="badge badge--success">已安装 · {item.folder}</span>
+                      ) : (
+                        <span className="badge badge--danger">未安装</span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="muted pa-cache-summary">缓存目录为空</div>
+            )}
+          </>
+        )}
+      </section>
+
       <section className="pa-section pa-panel-fill pa-download-log">
         <div className="pa-section__head">
           <span className="section-title">下载日志</span>
@@ -354,6 +476,23 @@ export function DownloadPanel() {
           ))}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={cleanOpen}
+        name="cache-clean"
+        title="清理 Workshop 缓存"
+        message={
+          cache
+            ? `将删除 ${cache.orphan_items} 项未安装缓存，释放 ${fmtBytes(cache.orphan_bytes)}。已安装的 Mod 不会被删除。`
+            : ""
+        }
+        confirmLabel="清理"
+        danger
+        onConfirm={() => void confirmCleanCache()}
+        onCancel={() => {
+          if (!cleaning) setCleanOpen(false);
+        }}
+      />
     </>
   );
 }

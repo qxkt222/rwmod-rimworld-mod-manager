@@ -11,10 +11,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, isConflict, toMessage } from "../api/client";
-import type { DashboardData } from "../api/types";
+import type { AutoUpdateResult, DashboardData } from "../api/types";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
+import { UpdatePreviewDialog, useAutoUpdateFlow } from "../components/UpdatePreview";
 import { navigate } from "../router/hashRouter";
 import { useRefreshOn } from "../store/bus";
 import { notify } from "../store/ui";
@@ -116,12 +117,9 @@ export function DashboardPanel() {
     }, POLL_INTERVAL_MS);
   }, [load, scheduleIdle, stopPolling]);
 
-  const runAutoUpdate = async () => {
-    setAutoDisabled(true);
-    setAutoText("⏳ 检查更新中...");
-    try {
-      const result = await api.runAutoUpdate();
-
+  // v0.10 update governance: preview first, confirm in the dialog, then run.
+  const onUpdateResult = useCallback(
+    (result: AutoUpdateResult) => {
       if ((result.outdated ?? 0) === 0) {
         setAutoText("✅ 全部最新");
         notify.success("所有 Mod 均为最新版本");
@@ -129,10 +127,16 @@ export function DashboardPanel() {
         return;
       }
 
+      setAutoDisabled(true);
       setAutoText(`✅ ${result.queued ?? 0} 个已入队 · 监控中...`);
       notify.success(`发现 ${result.outdated} 个待更新 Mod，已加入下载队列`);
       startQueuePolling();
-    } catch (updateError) {
+    },
+    [scheduleIdle, startQueuePolling],
+  );
+
+  const onUpdateError = useCallback(
+    (updateError: unknown) => {
       if (isConflict(updateError)) {
         setAutoText(`⏳ ${AUTO_UPDATE_CONFLICT_MESSAGE}`);
         notify.info(AUTO_UPDATE_CONFLICT_MESSAGE);
@@ -143,8 +147,20 @@ export function DashboardPanel() {
       setAutoDisabled(false);
       notify.error(`检查失败: ${toMessage(updateError)}`);
       scheduleIdle();
-    }
-  };
+    },
+    [scheduleIdle],
+  );
+
+  const onUpdateEmpty = useCallback(() => {
+    setAutoText("✅ 全部最新");
+    scheduleIdle();
+  }, [scheduleIdle]);
+
+  const updateFlow = useAutoUpdateFlow({
+    onResult: onUpdateResult,
+    onError: onUpdateError,
+    onEmpty: onUpdateEmpty,
+  });
 
   const modsCount = data ? String(data.mods_count ?? 0) : "—";
   const updatesCount = data ? String(data.updates_pending ?? 0) : "—";
@@ -163,10 +179,10 @@ export function DashboardPanel() {
             type="button"
             className="btn btn-ghost"
             data-testid="action-auto-update"
-            disabled={autoDisabled}
-            onClick={() => void runAutoUpdate()}
+            disabled={autoDisabled || updateFlow.busy}
+            onClick={() => void updateFlow.startPreview()}
           >
-            {autoText}
+            {updateFlow.busy ? "⏳ 检查更新中..." : autoText}
           </button>
         </div>
       </header>
@@ -257,6 +273,13 @@ export function DashboardPanel() {
           </button>
         </div>
       </section>
+      <UpdatePreviewDialog
+        preview={updateFlow.preview}
+        open={updateFlow.open}
+        busy={updateFlow.busy}
+        onConfirm={() => void updateFlow.confirm()}
+        onCancel={updateFlow.cancel}
+      />
     </>
   );
 }

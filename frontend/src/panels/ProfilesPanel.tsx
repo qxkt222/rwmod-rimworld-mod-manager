@@ -7,10 +7,12 @@
  * running against the legacy entry, so switching here is safe).
  *
  * Anchors are canonical testids: `action-profile-save`, `list-profiles`,
- * `item-profile-<name>`, `action-profile-restore-<name>`,
- * `action-profile-delete-<name>`, `status-profile-path`, `status-undo`,
- * `action-undo`, `dialog-profile-save`, `field-profile-name` and
- * `action-profile-save-confirm`. The legacy ids/classes are gone.
+ * `item-profile-<name>`, `action-profile-restore-<name>`, `action-profile-delete-<name>`,
+ * `status-profile-path`, `status-undo`, `action-undo`, `dialog-profile-save`,
+ * `field-profile-name`, `action-profile-save-confirm`; profile comparison adds
+ * `profile-diff-left`, `profile-diff-right`, `action-diff-profiles`,
+ * `profile-diff-result`, `item-diff-only-left-<i>`, `item-diff-only-right-<i>`,
+ * `status-diff-order-changed` and `profile-diff-error`. The legacy ids/classes are gone.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -22,7 +24,7 @@ import { LoadingState } from "../components/LoadingState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { formatTs } from "../dom";
 import { useRefreshOn } from "../store/bus";
-import { useProfilesStore } from "../store/profiles";
+import { CURRENT_PROFILE, useProfilesStore } from "../store/profiles";
 import { notify } from "../store/ui";
 
 type PendingAction =
@@ -113,6 +115,13 @@ export function ProfilesPanel() {
   const undoSnapshots = useProfilesStore((state) => state.undoSnapshots);
   const undoStatus = useProfilesStore((state) => state.undoStatus);
   const undoError = useProfilesStore((state) => state.undoError);
+  const diffLeft = useProfilesStore((state) => state.diffLeft);
+  const diffRight = useProfilesStore((state) => state.diffRight);
+  const diffResult = useProfilesStore((state) => state.diffResult);
+  const diffLoading = useProfilesStore((state) => state.diffLoading);
+  const diffError = useProfilesStore((state) => state.diffError);
+  const setDiffSide = useProfilesStore((state) => state.setDiffSide);
+  const runDiff = useProfilesStore((state) => state.runDiff);
 
   const [saveOpen, setSaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -275,6 +284,115 @@ export function ProfilesPanel() {
           ))
         )}
       </div>
+
+      <section className="pane" data-testid="profile-diff-section">
+        <div className="section-head">
+          <span className="section-title">档案对比</span>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            data-testid="action-diff-profiles"
+            disabled={diffLoading || !diffLeft || !diffRight}
+            onClick={() => void runDiff()}
+          >
+            {diffLoading ? "对比中..." : "对比"}
+          </button>
+        </div>
+        <div className="form-row">
+          <label className="field">
+            <span className="field__label">左侧（当前或档案）</span>
+            <select
+              data-testid="profile-diff-left"
+              value={diffLeft}
+              onChange={(event) => setDiffSide("left", event.target.value)}
+            >
+              <option value={CURRENT_PROFILE}>当前 ModsConfig</option>
+              {profiles.map((profile) => (
+                <option key={profile.name} value={profile.name}>
+                  {profile.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field__label">右侧档案</span>
+            <select
+              data-testid="profile-diff-right"
+              value={diffRight}
+              disabled={profiles.length === 0}
+              onChange={(event) => setDiffSide("right", event.target.value)}
+            >
+              {profiles.length === 0 ? <option value="">暂无档案</option> : null}
+              {profiles.map((profile) => (
+                <option key={profile.name} value={profile.name}>
+                  {profile.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {diffError ? (
+          <div className="panel__note text-error" data-testid="profile-diff-error">
+            {diffError}
+          </div>
+        ) : null}
+        {diffResult ? (
+          <div className="pane__result" data-testid="profile-diff-result">
+            <div className="list-row__meta row-meta">
+              <span>
+                {diffResult.left}：{diffResult.left_count} 个 Mod
+              </span>
+              <span>
+                {diffResult.right}：{diffResult.right_count} 个 Mod
+              </span>
+              <span>共有 {diffResult.common_count} 个</span>
+              {diffResult.order_changed ? (
+                <span className="badge badge--warn" data-testid="status-diff-order-changed">
+                  共有 Mod 顺序不同
+                </span>
+              ) : null}
+            </div>
+            {diffResult.only_left.length === 0 &&
+            diffResult.only_right.length === 0 &&
+            !diffResult.order_changed ? (
+              <div className="pane__note">两份配置完全一致</div>
+            ) : (
+              <>
+                {diffResult.only_left.length > 0 ? (
+                  <div className="pa-section">
+                    <div className="pane__note">仅在左侧（{diffResult.only_left.length}）</div>
+                    {diffResult.only_left.map((mod, index) => (
+                      <div
+                        className="list-row"
+                        key={`left-${mod.package_id}-${index}`}
+                        data-testid={`item-diff-only-left-${index}`}
+                      >
+                        <span className="row-title">{mod.name || mod.package_id}</span>
+                        {mod.name ? <span className="pane__note">{mod.package_id}</span> : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {diffResult.only_right.length > 0 ? (
+                  <div className="pa-section">
+                    <div className="pane__note">仅在右侧（{diffResult.only_right.length}）</div>
+                    {diffResult.only_right.map((mod, index) => (
+                      <div
+                        className="list-row"
+                        key={`right-${mod.package_id}-${index}`}
+                        data-testid={`item-diff-only-right-${index}`}
+                      >
+                        <span className="row-title">{mod.name || mod.package_id}</span>
+                        {mod.name ? <span className="pane__note">{mod.package_id}</span> : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
+      </section>
 
       <section className="pane">
         <div className="section-head">

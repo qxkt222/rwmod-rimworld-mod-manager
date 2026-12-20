@@ -85,19 +85,22 @@ E2E 不 mock 前端：`npm run build` 的产物由真实 FastAPI 静态挂载提
 | Shell | `nav-sidebar`、`nav-<panel>`、`topbar`、`status-breadcrumb`、`status-steam`、`status-ws`、`status-app`、`action-command-palette`、`action-theme`、`action-refresh`、`status-toasts`、`status-toast` |
 | 命令面板 | `dialog-command-palette`、`field-command-input`、`list-command-results`、`item-command-<id>` |
 | dashboard | `status-dashboard-mods`、`status-dashboard-updates`、`status-dashboard-disk`、`list-activity`、`action-quick-search`、`action-quick-download`、`action-quick-queue`、`action-auto-update`、`status-auto-update` |
-| download | `field-mod-input`、`action-download`、`field-force-download`、`status-dependency-preview`、`status-download-progress`、`status-download-progress-bar`、`status-download-current`、`status-download-error`、`list-log`、`action-clear-log` |
+| download | `field-mod-input`、`action-download`、`field-force-download`、`status-dependency-preview`、`status-download-progress`、`status-download-progress-bar`、`status-download-current`、`status-download-error`、`list-log`、`action-clear-log`、`workshop-cache-section`、`action-refresh-workshop-cache`、`action-clean-workshop-cache`、`status-cache-summary`、`status-cache-empty`、`list-cache-items`、`item-cache-<workshopId>`、`dialog-cache-clean` |
 | collection | `field-collection-input`、`action-collection-preview`、`action-collection-download`、`field-force-collection`、`status-collection-progress`、`status-collection-progress-bar`、`status-collection-progress-count`、`status-collection-current`、`list-collection-log` |
 | import | `dropzone-import-file`、`field-import-file`、`dropzone-import-sort`、`field-import-sort` |
-| mods | `status-mods-header`、`status-mod-count`、`list-mods`、`item-mod-<packageId-or-folder>`、`field-mod-select-<packageId>`、`field-mods-only-active`、`action-mods-select-all`、`action-mods-enable`、`action-mods-disable`、`action-export-collection`、`action-collection-copy-ids`、`action-collection-copy-markdown`、`action-collection-close`、`status-collection-export` |
+| mods | `status-mods-header`、`status-mod-count`、`list-mods`、`item-mod-<packageId-or-folder>`、`field-mod-select-<packageId>`、`field-mods-only-active`、`action-mods-select-all`、`action-mods-enable`、`action-mods-disable`、`action-export-collection`、`action-collection-copy-ids`、`action-collection-copy-markdown`、`action-collection-close`、`status-collection-export`、`action-toggle-lock-<workshopId>`（`aria-pressed` 表达锁定状态）、`status-mod-locked-<workshopId>` |
 | search | `field-search-query`、`action-search`、`list-search-results`、`item-search-<id>`、`status-search-hit-title-<id>`、`action-add-queue-<id>` |
-| queue | `list-queue`、`item-queue-<id>`、`action-queue-remove-<id>`、`action-queue-retry-<id>`、`action-queue-start`、`action-queue-pause`、`action-queue-clear`、`status-queue-ws`、`action-check-updates`、`action-update-all`、`list-update-results`、`item-update-<workshopId>`、`action-changelog-toggle-<workshopId>`、`status-changelog-full-<workshopId>`、`status-updates-current` |
+| queue | `list-queue`、`item-queue-<id>`、`action-queue-remove-<id>`、`action-queue-retry-<id>`、`action-queue-start`、`action-queue-pause`、`action-queue-clear`、`action-reopen-conflicts`（`conflict_pending` 行）、`status-queue-ws`、`action-check-updates`、`action-update-all`、`list-update-results`、`item-update-<workshopId>`、`status-update-locked-<workshopId>`、`action-changelog-toggle-<workshopId>`、`status-changelog-full-<workshopId>`、`status-updates-current` |
 | rimsort | `action-rimsort-generate`、`status-rimsort-output`、`dropzone-rimsort`、`field-rimsort-file`、`status-rimsort-compare`、`action-rimsort-order`、`status-rimsort-order`、`action-missing-queue-<workshopId>` |
-| profiles | `action-profile-save`、`list-profiles`、`item-profile-<name>`、`action-profile-restore-<name>`、`action-profile-delete-<name>`、`status-profile-path`、`action-undo`、`status-undo`、`dialog-profile-save`、`field-profile-name`、`action-profile-save-confirm`、`dialog-profile-confirm` |
+| profiles | `action-profile-save`、`list-profiles`、`item-profile-<name>`、`action-profile-restore-<name>`、`action-profile-delete-<name>`、`status-profile-path`、`action-undo`、`status-undo`、`dialog-profile-save`、`field-profile-name`、`action-profile-save-confirm`、`dialog-profile-confirm`、`profile-diff-section`、`profile-diff-left`、`profile-diff-right`、`action-diff-profiles`、`profile-diff-result`、`item-diff-only-left-<i>`、`item-diff-only-right-<i>`、`status-diff-order-changed`、`profile-diff-error` |
 | history | `action-history-refresh`、`action-history-clear`、`list-history`、`status-history-stats`、`action-auto-update`、`status-auto-update` |
 | backups | `field-backup-keep`、`action-backup-refresh`、`action-backup-cleanup`、`status-backup-dir`、`list-backups`、`item-backup-<workshopId>`、`status-backup-folder`、`action-backup-restore-<workshopId>`、`action-backup-versions-<workshopId>`、`list-backup-versions-<workshopId>`、`item-backup-version-<filename>`、`action-backup-restore-version-<filename>`、`action-backup-delete-<filename>` |
-| saves | `action-scan-saves`、`drop-saves-file`、`field-saves-upload`、`list-saves` |
+| saves | `action-scan-saves`、`drop-saves-file`、`field-saves-upload`、`list-saves`、`action-save-health-<index>`、`save-health-report`、`status-health-ok`、`status-health-issues`、`item-health-issue-<index>`、`save-health-error` |
 | tags | `list-tags`、`item-tag-<tag>`、`status-tags-detail`、`field-tag-folder`、`field-tag-name`、`action-tag-add`、`field-tag-rename`、`action-tag-rename`、`action-tag-delete`、`dialog-tag-delete` |
-| config | `list-instances`、`item-instance-<id>`、`action-instance-activate-<id>`、`action-instance-delete-<id>`、`field-new-instance-name`、`field-new-instance-mods`、`field-new-instance-rimworld`、`action-add-instance`、`status-config`、`field-steamcmd-path`、`field-mods-dir`、`field-rimworld-dir`、`field-backup-dir`、`action-save-config`、`action-check-steamcmd`、`status-steamcmd`、`action-export-bundle`、`field-import-bundle`、`field-export-include-backups`、`field-export-include-secrets`、`status-transfer`、`dialog-instance-delete` |
+| config | `list-instances`、`item-instance-<id>`、`action-instance-activate-<id>`、`action-instance-delete-<id>`、`field-new-instance-name`、`field-new-instance-mods`、`field-new-instance-rimworld`、`action-add-instance`、`status-config`、`field-steamcmd-path`、`field-mods-dir`、`field-rimworld-dir`、`field-backup-dir`、`field-download-engine`、`field-parallel-connections`、`field-parallel-total-connections`、`field-parallel-jobs`、`field-parallel-exe-path`、`action-save-config`、`action-check-steamcmd`、`status-steamcmd`、`action-export-bundle`、`field-import-bundle`、`field-export-include-backups`、`field-export-include-secrets`、`status-transfer`、`dialog-instance-delete` |
+| 冲突弹窗（v0.10） | `conflict-dialog`（根 overlay）、`conflict-mod-<workshopId>`、`conflict-file-<index>`（`data-path` = 文件路径，跨 Mod 全局递增）、`conflict-overwrite-<index>`、`conflict-keep-<index>`、`action-conflict-group-overwrite-<workshopId>`、`action-conflict-group-keep-<workshopId>`、`action-conflict-confirm`、`action-conflict-close`、`conflict-error`、`conflict-empty` |
+| 事件控制台 | `console-events`、`console-toggle`、`console-clear`、`console-unread`、`console-item-<id>`（`category` 为 `download`/`system` 且 `detail` 含 `conflict_id` 的事件行为可点击按钮，`data-conflict-id` 标出冲突 id） |
+| 更新预览弹窗（v0.10） | `dialog-update-preview`（dashboard `action-auto-update` 与 queue `action-update-all` 共用；确认按钮文案「开始更新」）、`update-preview-list`、`update-preview-item-<workshopId>`（`data-locked="1"` 灰化并注明「已锁定，不参与一键更新」） |
 | settings | `action-mod-settings-refresh`、`action-mod-settings-backup-all`、`status-settings`、`list-mod-settings`、`item-mod-setting-<filename>`、`action-mod-setting-edit-<filename>`、`action-mod-setting-restore-<filename>`、`dialog-mod-settings-editor`、`status-mod-settings-editor-title`、`field-mod-settings-xml`、`field-mod-settings-ack`、`action-mod-settings-save`、`action-mod-settings-restore-latest`、`action-mod-settings-close`、`list-mod-setting-backups`、`item-mod-backup-<filename>`、`action-mod-backup-restore-<filename>`、`dialog-mod-settings-restore` |
 
 ## 覆盖清单（wave 0a）
@@ -105,19 +108,21 @@ E2E 不 mock 前端：`npm run build` 的产物由真实 FastAPI 静态挂载提
 | Panel | 测试文件 | 核心流程 |
 |---|---|---|
 | dashboard | `e2e/dashboard.spec.ts` | 零数据统计、空活动、快捷跳转 |
-| download | `e2e/download.spec.ts` | SSE 日志/完成事件、依赖预览（下载端点 mock） |
+| download | `e2e/download.spec.ts` | SSE 日志/完成事件、依赖预览（下载端点 mock）；Workshop 缓存统计与清理（cache 端点 mock） |
 | collection | `e2e/collection.spec.ts` | 合集预览计数（预览端点 mock） |
 | import | `e2e/import.spec.ts` | .txt / ModsConfig.xml 导入结果（上传端点 mock） |
 | mods | `e2e/mods.spec.ts` | 空安装列表、批量操作校验 |
 | search | `e2e/search.spec.ts` | 搜索结果渲染、加入队列（搜索端点 mock） |
 | queue | `e2e/queue.spec.ts` | 待处理行、移除、更新检查 changelog（更新端点 mock） |
 | rimsort | `e2e/rimsort.spec.ts` | 生成 ModsConfig、对比视图、排序分析 |
-| profiles | `e2e/profiles.spec.ts` | 保存 / 删除 profile |
+| profiles | `e2e/profiles.spec.ts` | 保存 / 删除 profile；档案对比（diff 端点 mock） |
 | history | `e2e/history.spec.ts` | 空历史、统计、清空 |
 | backups | `e2e/backups.spec.ts` | 空状态、分组列表、版本展开 |
-| saves | `e2e/saves.spec.ts` | 空扫描、上传 .rws 解析 |
+| saves | `e2e/saves.spec.ts` | 空扫描、上传 .rws 解析、存档体检报告（saves/health 端点 mock） |
 | tags | `e2e/tags.spec.ts` | 标签列表与文件夹详情；React 入口下创建/重命名/删除 |
-| config | `e2e/config.spec.ts` | 读取 / 保存、实例创建切换删除 |
+| config | `e2e/config.spec.ts` | 读取 / 保存、实例创建切换删除、下载引擎字段默认值回填 |
+| 冲突弹窗 | `e2e/conflicts.spec.ts` | 待确认冲突自动弹窗、按 Mod 分组、逐文件选择、提交 resolve、关闭不提交（conflicts 端点 mock） |
+| 更新治理 | `e2e/update-governance.spec.ts` | 更新前预览弹窗确认/取消、无更新 toast、锁定行徽标与单条更新仍可用（check-updates / preview / run 端点 mock，locks 走真实后端持久化） |
 | settings | `e2e/settings.spec.ts` | Mod_*.xml 列表、编辑保存、备份 |
 
 跨面板：`e2e/navigation.spec.ts`（15 面板切换 / hash / 前进后退 / 别名）、

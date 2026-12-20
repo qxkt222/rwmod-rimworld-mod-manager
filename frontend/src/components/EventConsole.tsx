@@ -6,9 +6,10 @@
  * now also lands here, so a burst of failed downloads no longer stacks a wall
  * of floating boxes over the panel.
  */
-import { useEffect } from "react";
+import { useEffect, type KeyboardEvent } from "react";
 
 import type { AppEvent, EventCategory } from "../api/types";
+import { useConflictsStore } from "../store/conflicts";
 import { useEventsStore } from "../store/events";
 
 const CATEGORY_LABELS: Record<EventCategory, string> = {
@@ -36,15 +37,60 @@ function formatTime(ts: string): string {
   });
 }
 
+/** Structured payload of a conflict lifecycle event (v0.10). */
+export interface ConflictEventPayload {
+  conflict_id: number;
+  workshop_id?: string;
+}
+
+/**
+ * Conflict events carry `detail = {"conflict_id": <int>, "workshop_id": "<id>"}`
+ * (JSON string) with category `download` (created) or `system` (resolved).
+ * Returns null for every other event.
+ */
+export function parseConflictEvent(event: AppEvent): ConflictEventPayload | null {
+  if (event.category !== "download" && event.category !== "system") return null;
+  const detail = (event.detail ?? "").trim();
+  if (!detail.startsWith("{")) return null;
+  try {
+    const parsed = JSON.parse(detail) as { conflict_id?: unknown; workshop_id?: unknown };
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.conflict_id !== "number" || !Number.isFinite(parsed.conflict_id)) {
+      return null;
+    }
+    return {
+      conflict_id: parsed.conflict_id,
+      workshop_id: typeof parsed.workshop_id === "string" ? parsed.workshop_id : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function EventRow({ event }: { event: AppEvent }) {
   const label = CATEGORY_LABELS[event.category] ?? "系统";
+  const conflict = parseConflictEvent(event);
+  const openConflicts = () => {
+    void useConflictsStore.getState().openDialog();
+  };
+  const onKeyDown = (keyEvent: KeyboardEvent<HTMLDivElement>) => {
+    if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+      keyEvent.preventDefault();
+      openConflicts();
+    }
+  };
   return (
     <div
-      className="console__item"
+      className={`console__item${conflict ? " console__item--action" : ""}`}
       data-level={event.level}
       data-category={event.category}
       data-testid={`console-item-${event.id}`}
+      data-conflict-id={conflict ? conflict.conflict_id : undefined}
       title={event.detail || event.message}
+      role={conflict ? "button" : undefined}
+      tabIndex={conflict ? 0 : undefined}
+      onClick={conflict ? openConflicts : undefined}
+      onKeyDown={conflict ? onKeyDown : undefined}
     >
       <time className="console__time" dateTime={event.ts}>
         {formatTime(event.ts)}

@@ -10,7 +10,7 @@
 import { create } from "zustand";
 
 import { api, isConflict, toMessage } from "../api/client";
-import type { AutoUpdateResult, UpdateItem } from "../api/types";
+import type { AutoUpdateResult, UpdateItem, UpdatePreviewResponse } from "../api/types";
 import { bump } from "./bus";
 
 export type CheckStatus = "idle" | "checking" | "done" | "error";
@@ -29,6 +29,8 @@ interface UpdatesState {
   error: string | null;
 
   check: () => Promise<void>;
+  /** `GET /api/auto-update/preview` — would-be updates with lock flags. */
+  preview: () => Promise<UpdatePreviewResponse>;
   markOutdated: (items: UpdateItem[]) => void;
   clearOutdated: () => void;
   refreshStatus: () => Promise<void>;
@@ -68,6 +70,10 @@ export const useUpdatesStore = create<UpdatesState>()((set) => ({
       throw error;
     }
   },
+
+  // Preview is read-only: it never mutates `outdated` or queues anything, so a
+  // failed preview leaves the update-check card exactly as it was.
+  preview: async () => api.getAutoUpdatePreview(),
 
   // A WS update notification only carries the list — drop any stale partial
   // banner rather than keep showing counters for a different check.

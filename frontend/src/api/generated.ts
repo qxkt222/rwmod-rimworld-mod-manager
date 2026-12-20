@@ -55,6 +55,17 @@ export interface paths {
       };
     };
   };
+  "/api/auto-update/preview": {
+    get: {
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["UpdatePreviewResponse"];
+          };
+        };
+      };
+    };
+  };
   "/api/auto-update/run": {
     post: {
       responses: {
@@ -150,6 +161,38 @@ export interface paths {
         200: {
           content: {
             "application/json": components["schemas"]["BackupRestoreResponse"];
+          };
+        };
+        422: {
+          content: {
+            "application/json": components["schemas"]["ErrorResponse"];
+          };
+        };
+      };
+    };
+  };
+  "/api/cache/workshop": {
+    get: {
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["WorkshopCacheResponse"];
+          };
+        };
+      };
+    };
+  };
+  "/api/cache/workshop/clean": {
+    post: {
+      requestBody?: {
+        content: {
+          "application/json": (components["schemas"]["WorkshopCacheCleanRequest"] | null);
+        };
+      };
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["WorkshopCacheCleanResponse"];
           };
         };
         422: {
@@ -269,6 +312,41 @@ export interface paths {
         200: {
           content: {
             "application/json": unknown;
+          };
+        };
+        422: {
+          content: {
+            "application/json": components["schemas"]["ErrorResponse"];
+          };
+        };
+      };
+    };
+  };
+  "/api/conflicts": {
+    get: {
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["ConflictsResponse"];
+          };
+        };
+      };
+    };
+  };
+  "/api/conflicts/{id}/resolve": {
+    post: {
+      parameters: {
+        path: { id: number };
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["ConflictResolveRequest"];
+        };
+      };
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["ConflictResolveResponse"];
           };
         };
         422: {
@@ -799,6 +877,36 @@ export interface paths {
       };
     };
   };
+  "/api/mods/locks": {
+    get: {
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["ModLocksResponse"];
+          };
+        };
+      };
+    };
+    post: {
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["ModLocksUpdateRequest"];
+        };
+      };
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["ModLocksResponse"];
+          };
+        };
+        422: {
+          content: {
+            "application/json": components["schemas"]["ErrorResponse"];
+          };
+        };
+      };
+    };
+  };
   "/api/onboarding/check": {
     get: {
       responses: {
@@ -816,6 +924,27 @@ export interface paths {
         200: {
           content: {
             "application/json": components["schemas"]["ProfileListResponse"];
+          };
+        };
+      };
+    };
+  };
+  "/api/profiles/diff": {
+    post: {
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["ProfileDiffRequest"];
+        };
+      };
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["ProfileDiffResponse"];
+          };
+        };
+        422: {
+          content: {
+            "application/json": components["schemas"]["ErrorResponse"];
           };
         };
       };
@@ -1209,6 +1338,25 @@ export interface paths {
       };
     };
   };
+  "/api/saves/{save_name}/health": {
+    get: {
+      parameters: {
+        path: { save_name: string };
+      };
+      responses: {
+        200: {
+          content: {
+            "application/json": components["schemas"]["SaveHealthResponse"];
+          };
+        };
+        422: {
+          content: {
+            "application/json": components["schemas"]["ErrorResponse"];
+          };
+        };
+      };
+    };
+  };
   "/api/search": {
     get: {
       parameters: {
@@ -1469,8 +1617,14 @@ export interface components {
     "Body_import_sort_api_api_import_sort_post": { file: string };
     "Body_rimsort_compare_file_api_rimsort_compare_file_post": { file: string };
     "CollectionImportRequest": { collection_id?: string; force?: boolean };
-    "ConfigResponse": { active_instance?: string; backup_dir: string; has_steam_api_key: boolean; instances?: Array<components["schemas"]["InstanceInfo"]>; mods_dir: string; mods_dir_exists: boolean; rimworld_dir: string; steamcmd_exists: boolean; steamcmd_path: string };
-    "ConfigUpdateRequest": { backup_dir?: (string | null); mods_dir?: (string | null); rimworld_dir?: (string | null); steam_api_key?: (string | null); steamcmd_path?: (string | null) };
+    "ConfigResponse": { active_instance?: string; backup_dir: string; download_engine?: string; has_steam_api_key: boolean; instances?: Array<components["schemas"]["InstanceInfo"]>; mods_dir: string; mods_dir_exists: boolean; parallel_connections?: number; parallel_exe_path?: string; parallel_jobs?: number; parallel_total_connections?: number; rimworld_dir: string; steamcmd_exists: boolean; steamcmd_path: string };
+    "ConfigUpdateRequest": { backup_dir?: (string | null); download_engine?: (("auto" | "parallel" | "steamcmd") | null); mods_dir?: (string | null); parallel_connections?: (number | null); parallel_exe_path?: (string | null); parallel_jobs?: (number | null); parallel_total_connections?: (number | null); rimworld_dir?: (string | null); steam_api_key?: (string | null); steamcmd_path?: (string | null) };
+    "ConflictDecision": { action: ("overwrite" | "keep"); path: string };
+    "ConflictFile": { new_sha1: (string | null); old_sha1: (string | null); path: string; reason: string };
+    "ConflictItem": { created_at: number; files: Array<components["schemas"]["ConflictFile"]>; folder: string; id: number; instance_id: string; manifest_id: string; staging_dir: string; status: string; workshop_id: string };
+    "ConflictResolveRequest": { decisions: Array<components["schemas"]["ConflictDecision"]> };
+    "ConflictResolveResponse": { id: number; installed: number; ok: boolean; status: string };
+    "ConflictsResponse": { conflicts?: Array<components["schemas"]["ConflictItem"]> };
     "DashboardHealth": { abandoned?: number; removed?: number; stale?: number; stale_data?: boolean; [key: string]: unknown };
     "DashboardResponse": { disk_usage_mb?: number; health: components["schemas"]["DashboardHealth"]; mods_count?: number; recent_activity?: Array<components["schemas"]["HistoryItem"]>; size_pending?: boolean; updates_pending?: number; [key: string]: unknown };
     "DownloadRequest": { force?: boolean; ids?: Array<string> };
@@ -1495,6 +1649,8 @@ export interface components {
     "MissingModDetail": { package_id: string; resolved?: boolean; workshop_id?: string; [key: string]: unknown };
     "ModIdsRequest": { force?: boolean; ids?: Array<string> };
     "ModListItem": { active?: boolean; folder: string; name: string; package_id: string; size_mb?: number; size_pending?: boolean; tags?: Array<string>; workshop_id: string; [key: string]: unknown };
+    "ModLocksResponse": { instance_id: string; locked_ids?: Array<string>; [key: string]: unknown };
+    "ModLocksUpdateRequest": { locked_ids: Array<string> };
     "ModSearchItem": { author: string; description: string; id: string; installed: boolean; preview_url: string; rating: string; subscribers: string; title: string };
     "ModSettingBackup": { filename: string; mtime?: string; size?: number; source?: string; [key: string]: unknown };
     "ModSettingBackupAllResponse": { backup_dir?: string; backups?: Array<components["schemas"]["ModSettingBackupRow"]>; count?: number; ok?: boolean; [key: string]: unknown };
@@ -1509,8 +1665,11 @@ export interface components {
     "ModSettingsListResponse": { config_dir?: (string | null); files?: Array<components["schemas"]["ModSettingFile"]>; [key: string]: unknown };
     "ModsConfigRequest": { xml?: string };
     "OkResponse": { ok?: boolean };
+    "ProfileDiffRequest": { left?: string; right?: string };
+    "ProfileDiffResponse": { common_count?: number; left: string; left_count?: number; only_left?: Array<components["schemas"]["ProfileModEntry"]>; only_right?: Array<components["schemas"]["ProfileModEntry"]>; order_changed?: boolean; right: string; right_count?: number };
     "ProfileItem": { mod_count?: number; name: string; saved_at?: string; size_kb?: number; [key: string]: unknown };
     "ProfileListResponse": { modsconfig_path?: (string | null); profiles?: Array<components["schemas"]["ProfileItem"]>; [key: string]: unknown };
+    "ProfileModEntry": { name?: string; package_id: string };
     "ProfileSaveRequest": { name?: string };
     "ProfileSaveResponse": { mod_count?: number; msg?: string; ok?: boolean; [key: string]: unknown };
     "QueueItemState": { downloaded?: number; error_detail?: string; error_kind?: string; id: string; instance_id?: string; msg?: string; name?: string; progress?: number; speed_bps?: number; status?: string; total?: number; [key: string]: unknown };
@@ -1523,6 +1682,8 @@ export interface components {
     "RimsortSortResponse": { cycles?: Array<Array<string>>; rimworld_version?: string; sorted?: Array<string>; unresolved?: Array<string>; violations?: Array<components["schemas"]["SortViolation"]>; [key: string]: unknown };
     "SaveAnalyzeResponse": { filename?: (string | null); mod_count?: number; mods?: Array<string>; [key: string]: unknown };
     "SaveDetailResponse": { completeness?: number; file: string; game_version?: (string | null); loadable?: boolean; missing_mods?: Array<string>; name: string; required_mods?: Array<string>; total_mods?: number; unused_by_save?: Array<string>; [key: string]: unknown };
+    "SaveHealthIssue": { code: string; message: string; mods?: Array<string>; severity: ("error" | "warn" | "info"); suggestion?: string };
+    "SaveHealthResponse": { game_version: string; issues?: Array<components["schemas"]["SaveHealthIssue"]>; ok: boolean; save: string; total_mods: number };
     "SaveListResponse": { saves?: Array<components["schemas"]["SaveSummary"]>; [key: string]: unknown };
     "SaveSummary": { completeness?: number; game_version?: (string | null); loadable?: boolean; missing_count?: number; name: string; total_mods?: number; [key: string]: unknown };
     "SearchResponse": { results: Array<components["schemas"]["ModSearchItem"]> };
@@ -1536,7 +1697,13 @@ export interface components {
     "TagRemoveAllResponse": { ok?: boolean; removed?: number; [key: string]: unknown };
     "TagRequest": { tag?: string };
     "TransferExportRequest": { include_backups?: boolean; include_secrets?: boolean };
+    "UpdatePreviewItem": { folder: string; locked?: boolean; name: string; remote_title?: string; time_updated?: (number | string | null); workshop_id: string; [key: string]: unknown };
+    "UpdatePreviewResponse": { locked_count?: number; total?: number; updatable_count?: number; updates?: Array<components["schemas"]["UpdatePreviewItem"]>; [key: string]: unknown };
     "ValidationError": { ctx?: Record<string, unknown>; input?: Record<string, unknown>; loc: Array<(string | number)>; msg: string; type: string };
+    "WorkshopCacheCleanRequest": { orphan_only?: boolean; workshop_ids?: (Array<string> | null) };
+    "WorkshopCacheCleanResponse": { freed_bytes: number; removed: number; removed_ids?: Array<string>; skipped?: Array<string> };
+    "WorkshopCacheItem": { bytes: number; files: number; folder?: (string | null); installed: boolean; modified_at: number; workshop_id: string };
+    "WorkshopCacheResponse": { content_dir: string; exists: boolean; installed_bytes: number; installed_items: number; items?: Array<components["schemas"]["WorkshopCacheItem"]>; orphan_bytes: number; orphan_items: number; total_bytes: number; total_items: number };
   };
 }
 

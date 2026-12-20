@@ -172,6 +172,14 @@
   text-overflow: ellipsis;
 }
 
+/* v0.10 update governance: locked rows are visibly marked + dimmed. */
+.mods-row--locked .mods-row__name,
+.mods-row--locked .mods-row__meta { opacity: 0.6; }
+.mods-row__lock--on {
+  color: var(--warning, var(--text-dim));
+  font-weight: 600;
+}
+
 .export {
   display: flex;
   flex-direction: column;

@@ -14,6 +14,10 @@ import type {
   AutoUpdateStatus,
   CheckUpdatesResult,
   ConfigData,
+  ConfigPatch,
+  ConflictDecision,
+  ConflictResolveResponse,
+  ConflictsResponse,
   DashboardData,
   EventCategory,
   EventClearResponse,
@@ -25,11 +29,18 @@ import type {
   ModCompatibility,
   ModEntry,
   ModHealthResult,
+  ModLocksResponse,
   OkResponse,
+  ProfileDiffResponse,
   QueueItem,
   QueueState,
+  SaveHealthResponse,
   SteamcmdCheck,
   UpdateItem,
+  UpdatePreviewResponse,
+  WorkshopCacheCleanRequest,
+  WorkshopCacheCleanResponse,
+  WorkshopCacheResponse,
 } from "./types";
 
 // Generated `paths` keys already start with `/api`, so paths are used verbatim.
@@ -189,7 +200,7 @@ export const api = {
 
   // config
   getConfig: () => apiRequest("get", "/api/config") as Promise<ConfigData>,
-  saveConfig: (patch: Record<string, unknown>) =>
+  saveConfig: (patch: ConfigPatch) =>
     apiRequest("post", "/api/config", { body: patch }) as Promise<OkResponse>,
   createInstance: (payload: Record<string, unknown>) =>
     apiRequest("post", "/api/config/instances", { body: payload }) as Promise<{
@@ -214,6 +225,13 @@ export const api = {
   checkUpdates: () =>
     apiRequest("get", "/api/mods/check-updates") as Promise<CheckUpdatesResult>,
   exportMods: () => apiRequest("get", "/api/mods/export") as Promise<unknown>,
+  // update governance (v0.10): per-instance mod locks + pre-update preview
+  getModLocks: () =>
+    apiRequest("get", "/api/mods/locks") as Promise<ModLocksResponse>,
+  setModLocks: (lockedIds: string[]) =>
+    apiRequest("post", "/api/mods/locks", {
+      body: { locked_ids: lockedIds },
+    }) as Promise<ModLocksResponse>,
 
   // queue
   getQueue: () => apiRequest("get", "/api/queue") as Promise<QueueState>,
@@ -238,10 +256,32 @@ export const api = {
       accepted?: number;
     }>,
 
+  // conflicts (v0.10 parallel engine) — hand-typed until `gen:api` includes them
+  listConflicts: () => request<ConflictsResponse>("get", "/api/conflicts"),
+  resolveConflict: (id: number, decisions: ConflictDecision[]) =>
+    request<ConflictResolveResponse>("post", `/api/conflicts/${id}/resolve`, {
+      body: { decisions },
+    }),
+
+  // workshop cache (v0.10)
+  getWorkshopCache: () => request<WorkshopCacheResponse>("get", "/api/cache/workshop"),
+  cleanWorkshopCache: (body: WorkshopCacheCleanRequest = {}) =>
+    request<WorkshopCacheCleanResponse>("post", "/api/cache/workshop/clean", { body }),
+
+  // save health (v0.10)
+  getSaveHealth: (saveName: string) =>
+    request<SaveHealthResponse>("get", `/api/saves/${encodeURIComponent(saveName)}/health`),
+
+  // profile diff (v0.10) — left/right are "@current" or saved profile names
+  diffProfiles: (left: string, right: string) =>
+    request<ProfileDiffResponse>("post", "/api/profiles/diff", { body: { left, right } }),
+
   // updates
   runAutoUpdate: () => apiRequest("post", "/api/auto-update/run") as Promise<AutoUpdateResult>,
   getAutoUpdateStatus: () =>
     apiRequest("get", "/api/auto-update/status") as Promise<AutoUpdateStatus>,
+  getAutoUpdatePreview: () =>
+    apiRequest("get", "/api/auto-update/preview") as Promise<UpdatePreviewResponse>,
 
   // events (bottom console)
   listEvents: (limit = 200) =>

@@ -8,7 +8,8 @@
  * the badge numbers are live.
  */
 import { bump } from "../store/bus";
-import { appendEvent } from "../store/events";
+import { useConflictsStore } from "../store/conflicts";
+import { appendEvent, useEventsStore } from "../store/events";
 import { useQueueStore } from "../store/queue";
 import { notify } from "../store/ui";
 import { useUpdatesStore } from "../store/updates";
@@ -47,6 +48,8 @@ export function dispatchWSMessage(msg: WSMessage): void {
       stopPolling();
       // Align state that changed while the socket was down.
       void queue.refresh();
+      void useConflictsStore.getState().refresh();
+      void useEventsStore.getState().refresh();
       void updates.refreshStatus();
       appendEvent("success", "connection", "实时通道已连接");
       break;
@@ -54,10 +57,20 @@ export function dispatchWSMessage(msg: WSMessage): void {
       queue.setWsState("disconnected");
       appendEvent("warn", "connection", "实时通道已断开，正在重连");
       break;
-    case "queue_update":
-      logQueueTransitions(queue.items, msg.items ?? []);
-      queue.setItems(msg.items ?? []);
+    case "queue_update": {
+      const items = msg.items ?? [];
+      logQueueTransitions(queue.items, items);
+      queue.setItems(items);
+      // A row entering `conflict_pending` means the backend stored a pending
+      // conflict: let the conflicts store decide whether to auto-open (it
+      // only fetches when the set of conflict_pending ids actually changed).
+      void useConflictsStore.getState().refreshForQueue(items);
+      // Backend-written events (conflicts, engine fallbacks, rollbacks, cache
+      // cleanup…) are not pushed over WS: pull them, throttled so a download's
+      // 200ms progress frames cannot spam GET /api/events.
+      useEventsStore.getState().refreshThrottled();
       break;
+    }
     case "update_notification": {
       const items = msg.updates ?? [];
       updates.markOutdated(items);

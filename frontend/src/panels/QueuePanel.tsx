@@ -12,18 +12,24 @@
  * `action-queue-remove-<id>`, `action-queue-retry-<id>`, `action-queue-start`,
  * `action-queue-pause`, `action-queue-clear`, `action-check-updates`,
  * `action-update-all`, `list-update-results`, `item-update-<workshopId>`,
- * `action-changelog-toggle-<workshopId>` and
- * `status-changelog-full-<workshopId>`. The legacy ids/classes are gone.
+ * `action-changelog-toggle-<workshopId>`,
+ * `status-changelog-full-<workshopId>`, `status-update-locked-<workshopId>`,
+ * `dialog-update-preview`, `update-preview-item-<workshopId>` and, for v0.10
+ * `conflict_pending` rows, `action-reopen-conflicts`. The legacy ids/classes
+ * are gone.
  */
 import { useCallback, useEffect, useState } from "react";
 
 import { isConflict, toMessage } from "../api/client";
-import type { QueueItem } from "../api/types";
+import type { AutoUpdateResult, QueueItem } from "../api/types";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
+import { UpdatePreviewDialog, useAutoUpdateFlow } from "../components/UpdatePreview";
 import { fmtBytes } from "../dom";
 import { bump, useRefreshOn } from "../store/bus";
+import { useConflictsStore } from "../store/conflicts";
+import { useLocksStore } from "../store/locks";
 import { useModsStore } from "../store/mods";
 import { useQueueStore } from "../store/queue";
 import { AUTO_UPDATE_CONFLICT_MESSAGE, useUpdatesStore } from "../store/updates";
@@ -39,6 +45,11 @@ const BADGE_BY_STATUS: Record<string, string> = {
   done: "badge--success",
   failed: "badge--danger",
   cancelled: "badge--muted",
+  conflict_pending: "badge--warn",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  conflict_pending: "待确认",
 };
 
 const REMOVABLE = new Set(["pending", "downloading", "failed"]);
@@ -65,17 +76,32 @@ function QueueRow({ item, onRemove, onRetry }: QueueRowProps) {
       : "";
   const detailBits = [speed, bytes].filter(Boolean).join(" · ");
   const errorDetail = (item.error_detail ?? "").trim().slice(0, MAX_ERROR_DETAIL);
+  const conflictPending = status === "conflict_pending";
+  const msg = item.msg || (conflictPending ? "本地文件有修改，等待确认" : "");
 
   return (
     <>
       <div className="list-row pa-queue-row" data-testid={`item-queue-${item.id}`}>
-        <span className={`badge ${BADGE_BY_STATUS[status] ?? "badge--muted"}`}>{status}</span>
+        <span className={`badge ${BADGE_BY_STATUS[status] ?? "badge--muted"}`}>
+          {STATUS_LABELS[status] ?? status}
+        </span>
         <span className="pa-queue-row__id mono muted">{item.id}</span>
         <span className="pa-queue-row__name">{item.name ?? ""}</span>
         <span className="pa-queue-row__msg muted" title={errorDetail || undefined}>
-          {item.msg || ""}
+          {msg}
           {detailBits ? <span className="pa-queue-row__detail"> {detailBits}</span> : null}
         </span>
+        {conflictPending ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid="action-reopen-conflicts"
+            title="重新打开冲突确认"
+            onClick={() => void useConflictsStore.getState().openDialog()}
+          >
+            查看冲突
+          </button>
+        ) : null}
         {status === "failed" ? (
           <button
             type="button"
@@ -120,10 +146,20 @@ function UpdateSection() {
   const partial = useUpdatesStore((state) => state.partial);
   const failedBatches = useUpdatesStore((state) => state.failedBatches);
   const totalBatches = useUpdatesStore((state) => state.totalBatches);
+  const lockedIds = useLocksStore((state) => state.lockedIds);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [allBusy, setAllBusy] = useState(false);
-  const [allText, setAllText] = useState("⬇ 全部更新");
   const [allMessage, setAllMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Lock state drives the per-row 已锁定 badge; it is per instance, so
+    // refresh on every mount of the panel.
+    void useLocksStore
+      .getState()
+      .load()
+      .catch(() => {
+        /* badge stays hidden; the update flow still works */
+      });
+  }, []);
 
   const check = async () => {
     try {
@@ -142,36 +178,40 @@ function UpdateSection() {
     }
   };
 
-  const updateAll = async () => {
-    setAllBusy(true);
-    setAllText("⏳ 更新中...");
-    setAllMessage("正在全部加入队列并开始下载...");
-    try {
-      const result = await useUpdatesStore.getState().runAutoUpdate();
-      const queued = result.queued ?? 0;
-      const outdatedCount = result.outdated ?? 0;
-      const requeued = Math.max(0, outdatedCount - queued);
-      notify.success(
-        `已检查 ${result.checked ?? 0} 个 Mod：${queued} 个新加入队列，${requeued} 个已在队列中，开始下载`,
-      );
-      setAllMessage(
-        `✅ 已开始处理 ${queued + requeued} 个待更新 Mod（新加入 ${queued} 个，队列中已有 ${requeued} 个）`,
-      );
-      bump("queue");
-      bump("dashboard");
-    } catch (error) {
-      if (isConflict(error)) {
-        notify.warn(AUTO_UPDATE_CONFLICT_MESSAGE);
-        setAllMessage(AUTO_UPDATE_CONFLICT_MESSAGE);
-        return;
-      }
-      setAllMessage(`全部更新失败: ${toMessage(error)}`);
-      notify.error(`更新失败: ${toMessage(error)}`);
-    } finally {
-      setAllBusy(false);
-      setAllText("⬇ 全部更新");
+  const onUpdateResult = useCallback((result: AutoUpdateResult) => {
+    const queued = result.queued ?? 0;
+    const outdatedCount = result.outdated ?? 0;
+    const requeued = Math.max(0, outdatedCount - queued);
+    notify.success(
+      `已检查 ${result.checked ?? 0} 个 Mod：${queued} 个新加入队列，${requeued} 个已在队列中，开始下载`,
+    );
+    setAllMessage(
+      `✅ 已开始处理 ${queued + requeued} 个待更新 Mod（新加入 ${queued} 个，队列中已有 ${requeued} 个）`,
+    );
+    bump("queue");
+    bump("dashboard");
+  }, []);
+
+  const onUpdateError = useCallback((error: unknown) => {
+    if (isConflict(error)) {
+      notify.warn(AUTO_UPDATE_CONFLICT_MESSAGE);
+      setAllMessage(AUTO_UPDATE_CONFLICT_MESSAGE);
+      return;
     }
-  };
+    setAllMessage(`全部更新失败: ${toMessage(error)}`);
+    notify.error(`更新失败: ${toMessage(error)}`);
+  }, []);
+
+  const onUpdateEmpty = useCallback(() => {
+    setAllMessage("所有 Mod 均为最新版本");
+  }, []);
+
+  // v0.10 update governance: preview first, confirm in the dialog, then run.
+  const updateFlow = useAutoUpdateFlow({
+    onResult: onUpdateResult,
+    onError: onUpdateError,
+    onEmpty: onUpdateEmpty,
+  });
 
   return (
     <section className="pa-section">
@@ -192,10 +232,10 @@ function UpdateSection() {
               type="button"
               className="btn btn-primary btn-sm"
               data-testid="action-update-all"
-              disabled={allBusy}
-              onClick={() => void updateAll()}
+              disabled={updateFlow.busy}
+              onClick={() => void updateFlow.startPreview()}
             >
-              {allText}
+              {updateFlow.busy ? "⏳ 更新中..." : "⬇ 全部更新"}
             </button>
           ) : null}
         </div>
@@ -244,16 +284,26 @@ function UpdateSection() {
             const hasMore = desc.length > CHANGELOG_PREVIEW;
             const uid = `changelog-${index}`;
             const isExpanded = Boolean(expanded[uid]);
+            const isLocked = lockedIds.includes(item.workshop_id);
             return (
               <div
-                className="list-row pa-update-row"
+                className={`list-row pa-update-row${isLocked ? " pa-update-row--locked" : ""}`}
                 key={`${item.workshop_id}-${index}`}
+                data-locked={isLocked ? "1" : "0"}
                 data-testid={`item-update-${item.workshop_id}`}
               >
                 <div className="pa-update-row__main">
                   <div className="pa-update-row__title">
                     <span className="pa-update-row__name">{item.name}</span>
                     <span className="badge badge--warn">可更新</span>
+                    {isLocked ? (
+                      <span
+                        className="badge badge--muted"
+                        data-testid={`status-update-locked-${item.workshop_id}`}
+                      >
+                        已锁定
+                      </span>
+                    ) : null}
                   </div>
                   <div className="pa-update-row__meta muted">
                     <span>{item.folder}</span>
@@ -307,6 +357,13 @@ function UpdateSection() {
           })
         )}
       </div>
+      <UpdatePreviewDialog
+        preview={updateFlow.preview}
+        open={updateFlow.open}
+        busy={updateFlow.busy}
+        onConfirm={() => void updateFlow.confirm()}
+        onCancel={updateFlow.cancel}
+      />
     </section>
   );
 }

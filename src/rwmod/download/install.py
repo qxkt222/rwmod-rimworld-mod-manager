@@ -104,6 +104,19 @@ def _cleanup_update_backups(config: Config) -> None:
         _log.debug("清理旧备份失败: %s", e)
 
 
+def _emit_rollback_event(mod_id: str) -> None:
+    """Record a successful automatic rollback in the console event log.
+
+    Best effort: a DB hiccup must never undo or mask the restore itself.
+    """
+    try:
+        from rwmod.database import events_append
+
+        events_append("warn", "update", f"Mod {mod_id} 更新失败，已回滚到旧版本", "")
+    except Exception as e:  # noqa: BLE001 — event logging is auxiliary
+        _log.debug("写入回滚事件失败: %s", e)
+
+
 def _rollback_failed_install(
     config: Config,
     mod_id: str,
@@ -120,6 +133,9 @@ def _rollback_failed_install(
     then still holds the *untouched old version* (the install aborted before
     deleting it), so it must not be removed — that would turn a failed update
     into data loss.
+
+    A successful restore (either path) writes one ``warn``/``update`` console
+    event so the user can see the update failed but the old version survived.
     """
     has_restore = (stashed is not None and stashed.exists()) or backup_path is not None
     if dest.exists() and has_restore:
@@ -132,6 +148,7 @@ def _rollback_failed_install(
         try:
             stashed.rename(dest)
             _log.info("下载失败，已从暂存目录回滚: %s", dest.name)
+            _emit_rollback_event(mod_id)
             return True
         except OSError as e:
             _log.warning("从暂存目录回滚失败: %s", e)
@@ -148,6 +165,7 @@ def _rollback_failed_install(
             )
             if result.get("ok"):
                 _log.info("下载失败，已从更新前备份回滚: %s", backup_path.name)
+                _emit_rollback_event(mod_id)
                 return True
             _log.warning("从更新前备份回滚失败: %s", result.get("msg"))
         except Exception as e:  # noqa: BLE001 — rollback must never mask the error
@@ -198,6 +216,7 @@ def _rollback_stash(config: Config, mod_id: str, stashed: Path | None) -> bool:
     try:
         stashed.rename(dest)
         _log.info("下载失败，已自动回滚旧版: %s", dest.name)
+        _emit_rollback_event(mod_id)
         return True
     except OSError as e:
         _log.warning("下载失败且回滚暂存目录失败: %s", e)
@@ -215,15 +234,21 @@ def _discard_stash(stashed: Path | None) -> None:
         _log.warning("清理暂存目录失败: %s", e)
 
 
-def _auto_restore_backup(config: Config, mod_id: str) -> None:
-    """Roll back to the most recent backup after a failed force reinstall."""
+def _auto_restore_backup(config: Config, mod_id: str) -> bool:
+    """Roll back to the most recent backup after a failed force reinstall.
+
+    Returns True when a backup was actually restored (and records the rollback
+    event); False when there was nothing to restore or the restore failed.
+    """
     try:
         from rwmod.backup import restore_mod
 
         result = restore_mod(config.mods_dir, mod_id, config.backup_dir)
         if result.get("ok"):
             _log.info("下载失败，已自动回滚备份: %s", mod_id)
-        else:
-            _log.warning("下载失败且自动回滚失败: %s", result.get("msg"))
+            _emit_rollback_event(mod_id)
+            return True
+        _log.warning("下载失败且自动回滚失败: %s", result.get("msg"))
     except Exception as e:  # noqa: BLE001 — rollback must never mask the error
         _log.warning("下载失败后自动回滚异常: %s", e)
+    return False

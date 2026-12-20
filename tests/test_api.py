@@ -47,6 +47,11 @@ class TestConfigEndpoint:
             "mods_dir_exists",
             "instances",
             "active_instance",
+            "download_engine",
+            "parallel_connections",
+            "parallel_total_connections",
+            "parallel_jobs",
+            "parallel_exe_path",
         }
 
     def test_update_config(self, client: TestClient, tmp_path):
@@ -120,6 +125,89 @@ class TestInstanceEndpoints:
             json={"id": "bad", "mods_dir": "relative/path", "rimworld_dir": "D:/RimWorld"},
         )
         assert resp.status_code == 400
+
+    def test_create_inherits_active_steamcmd_path(
+        self, client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Omitting ``steamcmd_path`` inherits the active instance's path.
+
+        It must not silently fall back to ``Config._default_steamcmd_path()``:
+        in a source checkout that is ``<repo>/steamcmd/steamcmd.exe``, so a
+        second instance used to run (via /api/steamcmd/check) the developer's
+        real SteamCMD. Both omitted and explicit-empty are covered.
+        """
+        from rwmod.config import Config
+
+        builtin_sentinel = tmp_path / "builtin_steamcmd" / "steamcmd.exe"
+        monkeypatch.setattr(
+            Config, "_default_steamcmd_path", classmethod(lambda cls: builtin_sentinel)
+        )
+        active_path = client.get("/api/config").json()["steamcmd_path"]
+        assert active_path != str(builtin_sentinel)
+
+        resp = self._create(client, tmp_path, "inherits")
+        assert resp.status_code == 200
+        instance = resp.json()["instance"]
+        assert instance["steamcmd_path"] == active_path
+        assert instance["steamcmd_path"] != str(builtin_sentinel)
+
+        resp_empty = client.post(
+            "/api/config/instances",
+            json={
+                "id": "inherits-empty",
+                "name": "Inherits Empty",
+                "steamcmd_path": "",
+                "mods_dir": str(tmp_path / "empty_Mods"),
+                "rimworld_dir": str(tmp_path / "empty_RimWorld"),
+            },
+        )
+        assert resp_empty.status_code == 200
+        assert resp_empty.json()["instance"]["steamcmd_path"] == active_path
+
+    def test_create_explicit_steamcmd_path_wins(self, client: TestClient, tmp_path: Path):
+        explicit = tmp_path / "explicit_steamcmd" / "steamcmd.exe"
+        explicit.parent.mkdir()
+        explicit.touch()
+        resp = client.post(
+            "/api/config/instances",
+            json={
+                "id": "explicit",
+                "name": "Explicit",
+                "steamcmd_path": str(explicit),
+                "mods_dir": str(tmp_path / "explicit_Mods"),
+                "rimworld_dir": str(tmp_path / "explicit_RimWorld"),
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.json()["instance"]["steamcmd_path"] == str(explicit)
+
+    def test_create_empty_active_steamcmd_falls_back_to_builtin(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Only an empty active path still reaches ``_default_steamcmd_path()``."""
+        from rwmod.config import Config
+        from rwmod.models.schemas import InstanceCreateRequest
+        from rwmod.routers.config import create_instance
+
+        sentinel = tmp_path / "builtin_steamcmd" / "steamcmd.exe"
+        monkeypatch.setattr(Config, "_default_steamcmd_path", classmethod(lambda cls: sentinel))
+        cfg = Config(
+            steamcmd_path=Path(""),
+            mods_dir=tmp_path / "Mods",
+            rimworld_dir=tmp_path / "RimWorld",
+        )
+        assert not cfg.steamcmd_path.name  # Path("") normalises to ".", empty name
+
+        result = create_instance(
+            InstanceCreateRequest(
+                id="fallback",
+                name="Fallback",
+                mods_dir=str(tmp_path / "fallback_Mods"),
+                rimworld_dir=str(tmp_path / "fallback_RimWorld"),
+            ),
+            cfg=cfg,
+        )
+        assert result["instance"]["steamcmd_path"] == str(sentinel)
 
     def test_activate_is_blocked_by_pending_downloads(self, client: TestClient, tmp_path):
         assert self._create(client, tmp_path).status_code == 200

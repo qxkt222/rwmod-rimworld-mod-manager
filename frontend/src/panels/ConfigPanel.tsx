@@ -6,7 +6,9 @@
  * `action-instance-activate-<id>`, `action-instance-delete-<id>`,
  * `field-new-instance-*`, `action-add-instance`, `status-config`,
  * `field-steamcmd-path`, `field-mods-dir`, `field-rimworld-dir`,
- * `field-backup-dir`, `action-save-config`, `action-check-steamcmd`,
+ * `field-backup-dir`, `field-download-engine`, `field-parallel-connections`,
+ * `field-parallel-total-connections`, `field-parallel-jobs`,
+ * `field-parallel-exe-path`, `action-save-config`, `action-check-steamcmd`,
  * `status-steamcmd`, `action-export-bundle`, `field-import-bundle`,
  * `field-export-include-*` and `status-transfer`. The legacy ids are gone.
  *
@@ -17,6 +19,7 @@ import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 
 import { toMessage } from "../api/client";
 import type { components } from "../api/generated";
+import type { DownloadEngine } from "../api/types";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
@@ -32,14 +35,45 @@ interface ConfigForm {
   mods_dir: string;
   rimworld_dir: string;
   backup_dir: string;
+  download_engine: DownloadEngine;
+  parallel_connections: string;
+  parallel_total_connections: string;
+  parallel_jobs: string;
+  parallel_exe_path: string;
 }
+
+type TextFieldKey =
+  | "steamcmd_path"
+  | "mods_dir"
+  | "rimworld_dir"
+  | "backup_dir"
+  | "parallel_connections"
+  | "parallel_total_connections"
+  | "parallel_jobs"
+  | "parallel_exe_path";
 
 const EMPTY_FORM: ConfigForm = {
   steamcmd_path: "",
   mods_dir: "",
   rimworld_dir: "",
   backup_dir: "",
+  download_engine: "auto",
+  parallel_connections: "8",
+  parallel_total_connections: "16",
+  parallel_jobs: "2",
+  parallel_exe_path: "",
 };
+
+function toEngine(value: string | undefined): DownloadEngine {
+  return value === "parallel" || value === "steamcmd" ? value : "auto";
+}
+
+/** Parse a numeric field, falling back to the default and clamping to [min, max]. */
+function clampInt(raw: string, fallback: number, min: number, max: number): number {
+  const parsed = Number(raw);
+  if (raw.trim() === "" || !Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(parsed)));
+}
 
 export function ConfigPanel() {
   const config = useConfigStore((state) => state.config);
@@ -88,11 +122,19 @@ export function ConfigPanel() {
       mods_dir: config.mods_dir ?? "",
       rimworld_dir: config.rimworld_dir ?? "",
       backup_dir: config.backup_dir ?? "",
+      download_engine: toEngine(config.download_engine),
+      parallel_connections: String(config.parallel_connections ?? 8),
+      parallel_total_connections: String(config.parallel_total_connections ?? 16),
+      parallel_jobs: String(config.parallel_jobs ?? 2),
+      parallel_exe_path: config.parallel_exe_path ?? "",
     });
   }, [config]);
 
-  const patch = (key: keyof ConfigForm) => (event: ChangeEvent<HTMLInputElement>) =>
+  const patch = (key: TextFieldKey) => (event: ChangeEvent<HTMLInputElement>) =>
     setForm((current) => ({ ...current, [key]: event.target.value }));
+
+  const patchEngine = (event: ChangeEvent<HTMLSelectElement>) =>
+    setForm((current) => ({ ...current, download_engine: toEngine(event.target.value) }));
 
   const onSave = async () => {
     try {
@@ -101,6 +143,11 @@ export function ConfigPanel() {
         mods_dir: form.mods_dir,
         rimworld_dir: form.rimworld_dir,
         backup_dir: form.backup_dir,
+        download_engine: form.download_engine,
+        parallel_connections: clampInt(form.parallel_connections, 8, 1, 32),
+        parallel_total_connections: clampInt(form.parallel_total_connections, 16, 1, 64),
+        parallel_jobs: clampInt(form.parallel_jobs, 2, 1, 8),
+        parallel_exe_path: form.parallel_exe_path.trim(),
       });
       notify.success("配置已保存");
       void checkSteamcmd();
@@ -391,6 +438,61 @@ export function ConfigPanel() {
               type="text"
               value={form.backup_dir}
               onChange={patch("backup_dir")}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">下载引擎</span>
+            <select
+              data-testid="field-download-engine"
+              value={form.download_engine}
+              onChange={patchEngine}
+            >
+              <option value="auto">自动：并行引擎，失败回退 SteamCMD</option>
+              <option value="parallel">并行引擎</option>
+              <option value="steamcmd">SteamCMD</option>
+            </select>
+          </label>
+          <label className="field">
+            <span className="field__label">并行连接数（每 Mod）</span>
+            <input
+              data-testid="field-parallel-connections"
+              type="number"
+              min={1}
+              max={32}
+              value={form.parallel_connections}
+              onChange={patch("parallel_connections")}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">最大总连接数</span>
+            <input
+              data-testid="field-parallel-total-connections"
+              type="number"
+              min={1}
+              max={64}
+              value={form.parallel_total_connections}
+              onChange={patch("parallel_total_connections")}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">并发 Mod 数</span>
+            <input
+              data-testid="field-parallel-jobs"
+              type="number"
+              min={1}
+              max={8}
+              value={form.parallel_jobs}
+              onChange={patch("parallel_jobs")}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">并行下载器路径</span>
+            <input
+              data-testid="field-parallel-exe-path"
+              type="text"
+              placeholder="留空 = 使用内置下载器"
+              value={form.parallel_exe_path}
+              onChange={patch("parallel_exe_path")}
             />
           </label>
         </div>

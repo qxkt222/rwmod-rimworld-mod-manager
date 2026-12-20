@@ -37,8 +37,10 @@ from rwmod.queue import get_queue
 # ── routers ────────────────────────────────────────────────────────
 from rwmod.routers.auto_update import router as autoupdate_router
 from rwmod.routers.backups import router as backups_router
+from rwmod.routers.cache import router as cache_router
 from rwmod.routers.compat import router as compat_router
 from rwmod.routers.config import router as config_router
+from rwmod.routers.conflicts import router as conflicts_router
 from rwmod.routers.dashboard import router as dashboard_router
 from rwmod.routers.download import router as download_router
 from rwmod.routers.events import router as events_router
@@ -388,6 +390,8 @@ async def catchall_handler(request: Request, exc: Exception) -> JSONResponse:
 # ── routers ────────────────────────────────────────────────────────
 app.include_router(health_router)
 app.include_router(config_router)
+app.include_router(conflicts_router)
+app.include_router(cache_router)
 app.include_router(dashboard_router)
 app.include_router(mods_router)
 app.include_router(mod_settings_router)

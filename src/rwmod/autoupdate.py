@@ -89,7 +89,18 @@ class AutoUpdateManager:
             self._check_result.clear()
             self._check_result.extend(updates)
 
-            outdated_ids = [u["workshop_id"] for u in updates]
+            # Locked mods are skipped by the one-click update only; an explicit
+            # single-mod update (queue.add / action-update-one) is untouched.
+            locked = set(getattr(cfg, "locked_mods", []) or [])
+            outdated_ids = [u["workshop_id"] for u in updates if u["workshop_id"] not in locked]
+            skipped_locked = len(updates) - len(outdated_ids)
+            if skipped_locked:
+                self._append_event(
+                    "info",
+                    "update",
+                    f"已跳过 {skipped_locked} 个锁定的 Mod",
+                    "",
+                )
             queued = 0
             if outdated_ids:
                 from rwmod.queue import get_queue
@@ -122,6 +133,16 @@ class AutoUpdateManager:
             self._running = False
 
     # ── internal ───────────────────────────────────────────────────
+
+    @staticmethod
+    def _append_event(level: str, category: str, message: str, detail: str = "") -> None:
+        """Best-effort console event append (DB hiccups must never fail a check)."""
+        try:
+            from rwmod.database import events_append
+
+            events_append(level, category, message, detail)
+        except Exception:  # noqa: BLE001 — event logging is auxiliary
+            _log.debug("写入更新事件失败: %s", message, exc_info=True)
 
     async def _loop(self) -> None:
         while True:

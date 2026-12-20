@@ -135,7 +135,7 @@ check("schemas",
 # (or a name is renamed), that only shows up at runtime as an ImportError on
 # the first download — import every module here.
 check("download_pipeline",
-    "from rwmod.download import core, deps, install, locks, outcomes")
+    "from rwmod.download import core, deps, install, locks, outcomes, parallel_downloader")
 check("steamcmd_support",
     "from rwmod.steamcmd_support import logparse, procs, taxonomy")
 check("0.7.0_modules",

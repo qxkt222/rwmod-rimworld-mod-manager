@@ -30,6 +30,18 @@ vi.mock("../../src/api/ws", async (importOriginal) => {
   return { ...actual, startWsBridge: vi.fn(), stopWsBridge: vi.fn() };
 });
 
+const emptyWorkshopCache = {
+  content_dir: "",
+  exists: false,
+  total_items: 0,
+  total_bytes: 0,
+  installed_items: 0,
+  installed_bytes: 0,
+  orphan_items: 0,
+  orphan_bytes: 0,
+  items: [],
+};
+
 function modEntry(folder: string): ModEntry {
   return {
     folder,
@@ -89,6 +101,16 @@ describe("REV-004 auto-update conflict", () => {
           recent_activity: [],
         }),
       ),
+      // v0.10 update governance: the button previews first and only runs
+      // after the dialog is confirmed.
+      http.get("*/api/auto-update/preview", () =>
+        HttpResponse.json({
+          updates: [{ workshop_id: "111", name: "A", folder: "ModA", locked: false }],
+          total: 1,
+          locked_count: 0,
+          updatable_count: 1,
+        }),
+      ),
       http.post("*/api/auto-update/run", () =>
         HttpResponse.json({ error: "ConflictError", detail: "已在运行中" }, { status: 409 }),
       ),
@@ -105,6 +127,10 @@ describe("REV-004 auto-update conflict", () => {
     );
 
     fireEvent.click(screen.getByTestId("action-auto-update"));
+    await waitFor(() =>
+      expect(screen.getByTestId("dialog-update-preview")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "开始更新" }));
 
     await waitFor(() =>
       expect(screen.getByTestId("status-toast")).toHaveTextContent("更新检查已在运行中"),
@@ -137,6 +163,7 @@ describe("REV-008 download batch result", () => {
       ),
       http.get("*/api/queue", () => HttpResponse.json({ items: [], paused: false })),
       http.get("*/api/mods", () => HttpResponse.json([])),
+      http.get("*/api/cache/workshop", () => HttpResponse.json(emptyWorkshopCache)),
     );
 
     render(
@@ -166,6 +193,7 @@ describe("REV-008 download batch result", () => {
       ),
       http.get("*/api/queue", () => HttpResponse.json({ items: [], paused: false })),
       http.get("*/api/mods", () => HttpResponse.json([])),
+      http.get("*/api/cache/workshop", () => HttpResponse.json(emptyWorkshopCache)),
     );
 
     render(
@@ -261,6 +289,9 @@ describe("BE-FIX3 partial update check", () => {
       ),
       http.get("*/api/queue", () => HttpResponse.json({ items: [], paused: false })),
       http.get("*/api/auto-update/status", () => HttpResponse.json({ running: false })),
+      http.get("*/api/mods/locks", () =>
+        HttpResponse.json({ instance_id: "default", locked_ids: [] }),
+      ),
     );
 
     render(<QueuePanel />);
@@ -284,6 +315,9 @@ describe("BE-FIX3 partial update check", () => {
       ),
       http.get("*/api/queue", () => HttpResponse.json({ items: [], paused: false })),
       http.get("*/api/auto-update/status", () => HttpResponse.json({ running: false })),
+      http.get("*/api/mods/locks", () =>
+        HttpResponse.json({ instance_id: "default", locked_ids: [] }),
+      ),
     );
 
     render(<QueuePanel />);

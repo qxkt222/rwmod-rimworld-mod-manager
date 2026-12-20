@@ -62,6 +62,7 @@ __all__ = [
     "_read_about_field",
     "_verify_install",
     "_install_content",
+    "install_from_dir",
     "_stash_for_overwrite",
     "_rollback_stash",
     "_discard_stash",
@@ -246,8 +247,14 @@ def _install_content(
     mod_id: str,
     force: bool = False,
     detail_out: list[str] | None = None,
+    source_dir: Path | None = None,
 ) -> bool:
-    """Copy SteamCMD's downloaded workshop content into the mods directory.
+    """Copy downloaded workshop content into the mods directory.
+
+    The content normally lives in SteamCMD's workshop folder; ``source_dir``
+    lets another engine (the parallel downloader's staging directory) hand in
+    an already-downloaded folder instead. ``source_dir=None`` keeps the
+    historical behaviour (SteamCMD's ``workshop_content_dir / mod_id``).
 
     Returns True when the mod ended up installed. Failures are logged and
     returned as False so the caller can fall back (Skymods / restore).
@@ -267,11 +274,16 @@ def _install_content(
             detail_out.append(reason)
         return False
 
-    steamcmd = SteamCMD(config.steamcmd_path)
-    workshop_dir = steamcmd.workshop_content_dir / mod_id
+    if source_dir is None:
+        steamcmd = SteamCMD(config.steamcmd_path)
+        workshop_dir = steamcmd.workshop_content_dir / mod_id
+        missing_reason = "SteamCMD 未生成下载内容"
+    else:
+        workshop_dir = Path(source_dir)
+        missing_reason = f"未找到暂存下载内容: {workshop_dir}"
     if not workshop_dir.exists():
         _log.warning("未找到下载内容: %s", mod_id)
-        return _fail("SteamCMD 未生成下载内容")
+        return _fail(missing_reason)
 
     # Check if this is a valid mod (has About.xml)
     about = workshop_dir / "About" / "About.xml"
@@ -310,7 +322,10 @@ def _install_content(
                     _log.warning("删除旧版本失败（继续覆盖）: %s", e)
 
         try:
-            shutil.copytree(workshop_dir, dest)
+            # The parallel engine stages its manifest/prev bookkeeping as
+            # ``.rwmod-*`` files inside the source folder; never copy those
+            # internal files into the user's Mods directory.
+            shutil.copytree(workshop_dir, dest, ignore=shutil.ignore_patterns(".rwmod-*"))
         except OSError as e:
             _log.error("复制下载内容失败: %s", e)
             _rollback_failed_install(config, mod_id, dest, stashed, backup_path)
@@ -335,6 +350,28 @@ def _install_content(
         if backup_path is not None:
             _cleanup_update_backups(config)
         return True
+
+
+def install_from_dir(
+    config: Config,
+    mod_id: str,
+    source_dir: Path,
+    force: bool = False,
+    detail_out: list[str] | None = None,
+) -> bool:
+    """Install a mod from an arbitrary downloaded folder.
+
+    Thin wrapper around :func:`_install_content` with an explicit source
+    directory (e.g. the parallel downloader's staging folder). Keeps the same
+    backup / stash / copy / verify / rollback chain as the SteamCMD path.
+    """
+    return _install_content(
+        config,
+        mod_id,
+        force=force,
+        detail_out=detail_out,
+        source_dir=Path(source_dir),
+    )
 
 
 def download_batch(

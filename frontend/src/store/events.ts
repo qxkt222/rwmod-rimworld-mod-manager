@@ -25,6 +25,8 @@ const OPEN_KEY = "rwmod-console-open";
 const MAX_EVENTS = 500;
 const FETCH_LIMIT = 200;
 const HISTORY_LIMIT = 20;
+/** Minimum gap between WS-driven `GET /api/events` refreshes. */
+const REFRESH_THROTTLE_MS = 1_500;
 
 interface EventsState {
   events: AppEvent[];
@@ -37,6 +39,8 @@ interface EventsState {
   toggle: () => void;
   markRead: () => void;
   refresh: () => Promise<void>;
+  /** Refresh at most once per throttle window; trailing call is scheduled. */
+  refreshThrottled: () => void;
   seedHistory: () => Promise<void>;
   clear: () => Promise<void>;
 }
@@ -59,6 +63,16 @@ function writeOpen(open: boolean): void {
 
 let localSeq = -1;
 let seeded = false;
+let lastRefreshAt = 0;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearRefreshThrottle(): void {
+  if (refreshTimer !== null) {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+  lastRefreshAt = 0;
+}
 
 function prepend(events: AppEvent[], event: AppEvent): AppEvent[] {
   return [event, ...events].slice(0, MAX_EVENTS);
@@ -82,6 +96,7 @@ export const useEventsStore = create<EventsState>()((set, get) => ({
   markRead: () => set({ unread: 0 }),
 
   refresh: async () => {
+    lastRefreshAt = Date.now();
     try {
       const data = await api.listEvents(FETCH_LIMIT);
       const remote = data.items ?? [];
@@ -93,6 +108,22 @@ export const useEventsStore = create<EventsState>()((set, get) => ({
     } catch (error) {
       set({ loaded: true, error: error instanceof Error ? error.message : String(error) });
     }
+  },
+
+  refreshThrottled: () => {
+    const now = Date.now();
+    const elapsed = now - lastRefreshAt;
+    if (elapsed >= REFRESH_THROTTLE_MS) {
+      void get().refresh();
+      return;
+    }
+    // Within the window: schedule one trailing refresh so the last backend
+    // event of a burst is still picked up when the stream goes quiet.
+    if (refreshTimer !== null) return;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      void get().refresh();
+    }, REFRESH_THROTTLE_MS - elapsed);
   },
 
   seedHistory: async () => {
@@ -180,6 +211,7 @@ export function appendEvent(
 
 /** Test helper — restore the initial console state. */
 export function resetEvents(): void {
+  clearRefreshThrottle();
   localSeq = -1;
   seeded = false;
   useEventsStore.setState({

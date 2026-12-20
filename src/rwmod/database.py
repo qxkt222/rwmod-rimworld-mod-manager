@@ -12,6 +12,7 @@ schema in one pass.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sqlite3
@@ -39,6 +40,13 @@ __all__ = [
     "remove_local_mod_workshop_id",
     "get_last_updated",
     "set_last_updated",
+    "get_installed_manifest",
+    "upsert_installed_manifest",
+    "delete_installed_manifest",
+    "create_pending_conflict",
+    "get_pending_conflict",
+    "list_pending_conflicts",
+    "delete_pending_conflict",
 ]
 
 DB_PATH = Path.home() / ".rwmod.db"
@@ -46,7 +54,7 @@ DB_PATH = Path.home() / ".rwmod.db"
 _log = logging.getLogger(__name__)
 
 # Current schema version. Bump when adding a new migration to _MIGRATIONS.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Versions whose migration must be preceded by a best-effort copy of the live
 # DB (``<db>.bak_v<version>``). Each is a table-rebuild step: a bug in the
@@ -191,6 +199,42 @@ _MIGRATIONS: list[tuple[int, str]] = [
           detail TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts DESC, id DESC);
+        """,
+    ),
+    (
+        6,
+        """
+        -- v6 (0.10.0): parallel download engine state. New tables only —
+        -- nothing is rebuilt, so this version is not in _BACKUP_BEFORE_VERSIONS.
+        -- installed_manifests stores the last installed manifest per
+        -- (instance, workshop) for incremental downloads (a lost row simply
+        -- degrades to a full download).
+        CREATE TABLE IF NOT EXISTS installed_manifests (
+          instance_id TEXT NOT NULL,
+          workshop_id TEXT NOT NULL,
+          folder TEXT NOT NULL,
+          manifest_id TEXT NOT NULL,
+          manifest_json TEXT NOT NULL,
+          installed_at INTEGER NOT NULL,
+          PRIMARY KEY (instance_id, workshop_id)
+        );
+
+        -- pending_conflicts holds local-modification conflicts waiting for the
+        -- user's per-file decision; the row is deleted once resolved
+        -- (status ∈ pending | resolved | cancelled).
+        CREATE TABLE IF NOT EXISTS pending_conflicts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          instance_id TEXT NOT NULL,
+          workshop_id TEXT NOT NULL,
+          folder TEXT NOT NULL,
+          staging_dir TEXT NOT NULL,
+          manifest_id TEXT NOT NULL DEFAULT '',
+          files_json TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_pc_status ON pending_conflicts(status);
+        CREATE INDEX IF NOT EXISTS idx_pc_instance ON pending_conflicts(instance_id);
         """,
     ),
 ]
@@ -740,13 +784,16 @@ _QUEUE_SELECT = (
 
 
 def queue_load_pending(instance_id: str | None = None) -> list[dict]:
-    """Load pending/downloading items from DB (for restart recovery).
+    """Load pending/downloading/conflict_pending items from DB (restart recovery).
+
+    ``conflict_pending`` rows are included so items awaiting user approval
+    survive a restart and stay visible in the queue.
 
     ``instance_id=None`` returns every instance's rows (recovery and the
     instance-switch 409 guard need the whole queue); an explicit id filters.
     """
     db = get_conn()
-    query = _QUEUE_SELECT + " WHERE q.status IN ('pending','downloading')"
+    query = _QUEUE_SELECT + " WHERE q.status IN ('pending','downloading','conflict_pending')"
     params: list = []
     if instance_id is not None:
         query += " AND q.instance_id = ?"
@@ -837,3 +884,131 @@ def events_clear() -> int:
     cur = db.execute("DELETE FROM events")
     db.commit()
     return cur.rowcount
+
+
+# ── installed manifests (schema v6) ────────────────────────────────
+
+
+def get_installed_manifest(instance_id: str | None, workshop_id: str) -> dict | None:
+    """Return the stored manifest row for one installed mod, else None."""
+    db = get_conn()
+    row = db.execute(
+        "SELECT * FROM installed_manifests WHERE instance_id = ? AND workshop_id = ?",
+        (_resolve_instance(instance_id), workshop_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def upsert_installed_manifest(
+    instance_id: str | None,
+    workshop_id: str,
+    folder: str,
+    manifest_id: str,
+    manifest_json: str,
+) -> None:
+    """Record the manifest last installed for ``(instance, workshop)``."""
+    db = get_conn()
+    db.execute(
+        """INSERT INTO installed_manifests
+               (instance_id, workshop_id, folder, manifest_id, manifest_json, installed_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(instance_id, workshop_id) DO UPDATE SET
+             folder = excluded.folder,
+             manifest_id = excluded.manifest_id,
+             manifest_json = excluded.manifest_json,
+             installed_at = excluded.installed_at""",
+        (
+            _resolve_instance(instance_id),
+            workshop_id,
+            folder,
+            manifest_id,
+            manifest_json,
+            int(time.time()),
+        ),
+    )
+    db.commit()
+
+
+def delete_installed_manifest(instance_id: str | None, workshop_id: str) -> None:
+    """Drop the stored manifest for ``(instance, workshop)`` (no-op if absent)."""
+    db = get_conn()
+    db.execute(
+        "DELETE FROM installed_manifests WHERE instance_id = ? AND workshop_id = ?",
+        (_resolve_instance(instance_id), workshop_id),
+    )
+    db.commit()
+
+
+# ── pending conflicts (schema v6) ──────────────────────────────────
+
+
+def _pending_conflict_from_row(row: sqlite3.Row) -> dict:
+    """Row → dict with ``files_json`` decoded into ``files``."""
+    data = dict(row)
+    try:
+        files = json.loads(data.get("files_json") or "[]")
+    except (TypeError, ValueError):
+        _log.warning("pending_conflicts#%s 的 files_json 无法解析，按空列表处理", data.get("id"))
+        files = []
+    data["files"] = files if isinstance(files, list) else []
+    return data
+
+
+def create_pending_conflict(
+    instance_id: str | None,
+    workshop_id: str,
+    folder: str,
+    staging_dir: str,
+    manifest_id: str,
+    files: list[dict],
+) -> int:
+    """Insert a pending conflict row and return its id."""
+    db = get_conn()
+    cur = db.execute(
+        """INSERT INTO pending_conflicts
+               (instance_id, workshop_id, folder, staging_dir, manifest_id,
+                files_json, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)""",
+        (
+            _resolve_instance(instance_id),
+            workshop_id,
+            folder,
+            staging_dir,
+            manifest_id or "",
+            json.dumps(files, ensure_ascii=False),
+            int(time.time()),
+        ),
+    )
+    db.commit()
+    return int(cur.lastrowid or -1)
+
+
+def get_pending_conflict(conflict_id: int) -> dict | None:
+    """Return one conflict row (any status) with parsed ``files``, else None."""
+    db = get_conn()
+    row = db.execute("SELECT * FROM pending_conflicts WHERE id = ?", (conflict_id,)).fetchone()
+    return _pending_conflict_from_row(row) if row else None
+
+
+def list_pending_conflicts(instance_id: str | None = None) -> list[dict]:
+    """Return every pending conflict, oldest first.
+
+    ``instance_id=None`` means *all instances* (the conflicts dialog lists
+    every pending item); an explicit id filters to that instance.
+    """
+    db = get_conn()
+    query = "SELECT * FROM pending_conflicts WHERE status = 'pending'"
+    params: list[object] = []
+    if instance_id is not None:
+        query += " AND instance_id = ?"
+        params.append(instance_id)
+    query += " ORDER BY id ASC"
+    rows = db.execute(query, params).fetchall()
+    return [_pending_conflict_from_row(r) for r in rows]
+
+
+def delete_pending_conflict(conflict_id: int) -> None:
+    """Delete a pending conflict row (no-op if absent)."""
+    db = get_conn()
+    db.execute("DELETE FROM pending_conflicts WHERE id = ?", (conflict_id,))
+    db.commit()

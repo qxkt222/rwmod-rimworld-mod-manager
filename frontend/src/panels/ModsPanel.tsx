@@ -6,8 +6,9 @@
  * `list-mods`, `item-mod-<packageId|folder>`, `field-mod-select-<packageId>`,
  * `field-mods-only-active`, `action-mods-select-all`, `action-mods-enable`,
  * `action-mods-disable`, `action-export-collection`, `action-collection-copy-ids`,
- * `action-collection-copy-markdown` and `action-collection-close`. The legacy
- * ids/classes are gone.
+ * `action-collection-copy-markdown`, `action-collection-close` and (v0.10
+ * update governance) `action-toggle-lock-<workshopId>` /
+ * `status-mod-locked-<workshopId>`. The legacy ids/classes are gone.
  *
  * The sidebar's `status-sidebar-mods-count` badge is fed by the shared `mods`
  * slice, so this panel only renders the list and forwards mutations through
@@ -21,6 +22,7 @@ import { ErrorState } from "../components/ErrorState";
 import { LoadingState } from "../components/LoadingState";
 import { useRefreshOn } from "../store/bus";
 import { appendEvent } from "../store/events";
+import { useLocksStore } from "../store/locks";
 import { useModsStore } from "../store/mods";
 import { notify } from "../store/ui";
 
@@ -56,6 +58,8 @@ export function ModsPanel() {
   const selectAll = useModsStore((state) => state.selectAll);
   const clearSelection = useModsStore((state) => state.clearSelection);
   const setActive = useModsStore((state) => state.setActive);
+  const lockedIds = useLocksStore((state) => state.lockedIds);
+  const lockPendingId = useLocksStore((state) => state.pendingId);
 
   const [exporting, setExporting] = useState(false);
   const [exportData, setExportData] = useState<CollectionExport | null>(null);
@@ -66,12 +70,37 @@ export function ModsPanel() {
     });
   }, [load]);
 
+  const loadLocks = useCallback(() => {
+    void useLocksStore
+      .getState()
+      .load()
+      .catch(() => {
+        /* lock state is non-fatal: rows simply show no lock mark */
+      });
+  }, []);
+
   useEffect(() => {
     refresh();
     void loadBadges();
-  }, [refresh, loadBadges]);
+    loadLocks();
+  }, [refresh, loadBadges, loadLocks]);
 
   useRefreshOn("mods", refresh);
+  // Instance switches (which change the per-instance lock list) bump `mods`.
+  useRefreshOn("mods", loadLocks);
+
+  const onToggleLock = async (workshopId: string) => {
+    try {
+      const next = await useLocksStore.getState().toggle(workshopId);
+      if ((next.locked_ids ?? []).includes(workshopId)) {
+        notify.success(`已锁定 ${workshopId}（不参与一键更新）`);
+      } else {
+        notify.success(`已解锁 ${workshopId}`);
+      }
+    } catch (lockError) {
+      notify.error(`锁定失败: ${toMessage(lockError)}`);
+    }
+  };
 
   const visible = onlyActive ? items.filter((item) => item.active) : items;
   const allSelected =
@@ -279,38 +308,63 @@ export function ModsPanel() {
             testid="status-mods-filtered"
           />
         ) : (
-          visible.map((item) => (
-            <div
-              className="list-row mods-row"
-              key={item.package_id || item.folder}
-              data-active={selectedIds.includes(item.package_id) ? "1" : "0"}
-              data-enabled={item.active ? "1" : "0"}
-              data-testid={`item-mod-${item.package_id || item.folder}`}
-            >
-              <input
-                type="checkbox"
-                data-testid={`field-mod-select-${item.package_id || item.folder}`}
-                title="选中以批量启用/禁用"
-                aria-label={`选择 ${item.name || item.folder}`}
-                checked={selectedIds.includes(item.package_id)}
-                onChange={() => toggleSelected(item.package_id)}
-              />
-              <div className="list-row__main mods-row__main">
-                <span className="mods-row__name" title={item.name}>
-                  {item.name}
+          visible.map((item) => {
+            const isLocked = Boolean(item.workshop_id) && lockedIds.includes(item.workshop_id);
+            return (
+              <div
+                className={`list-row mods-row${isLocked ? " mods-row--locked" : ""}`}
+                key={item.package_id || item.folder}
+                data-active={selectedIds.includes(item.package_id) ? "1" : "0"}
+                data-enabled={item.active ? "1" : "0"}
+                data-locked={isLocked ? "1" : "0"}
+                data-testid={`item-mod-${item.package_id || item.folder}`}
+              >
+                <input
+                  type="checkbox"
+                  data-testid={`field-mod-select-${item.package_id || item.folder}`}
+                  title="选中以批量启用/禁用"
+                  aria-label={`选择 ${item.name || item.folder}`}
+                  checked={selectedIds.includes(item.package_id)}
+                  onChange={() => toggleSelected(item.package_id)}
+                />
+                <div className="list-row__main mods-row__main">
+                  <span className="mods-row__name" title={item.name}>
+                    {item.name}
+                  </span>
+                  {renderBadges(item.folder)}
+                  {isLocked ? (
+                    <span
+                      className="badge badge--muted"
+                      data-testid={`status-mod-locked-${item.workshop_id}`}
+                    >
+                      已锁定
+                    </span>
+                  ) : null}
+                </div>
+                <div className="list-row__meta mods-row__meta">
+                  <span>{item.folder}</span>
+                  {item.workshop_id ? <span>WS {item.workshop_id}</span> : null}
+                  {item.package_id ? <span>{item.package_id}</span> : null}
+                </div>
+                {item.workshop_id ? (
+                  <button
+                    type="button"
+                    className={`btn btn-ghost btn-sm mods-row__lock${isLocked ? " mods-row__lock--on" : ""}`}
+                    data-testid={`action-toggle-lock-${item.workshop_id}`}
+                    aria-pressed={isLocked}
+                    aria-label={`${isLocked ? "解锁" : "锁定"} ${item.name || item.folder}`}
+                    disabled={lockPendingId === item.workshop_id}
+                    onClick={() => void onToggleLock(item.workshop_id)}
+                  >
+                    {isLocked ? "已锁定" : "锁定"}
+                  </button>
+                ) : null}
+                <span className={`badge ${item.active ? "badge--success" : "badge--muted"}`}>
+                  {item.active ? "已启用" : "未启用"}
                 </span>
-                {renderBadges(item.folder)}
               </div>
-              <div className="list-row__meta mods-row__meta">
-                <span>{item.folder}</span>
-                {item.workshop_id ? <span>WS {item.workshop_id}</span> : null}
-                {item.package_id ? <span>{item.package_id}</span> : null}
-              </div>
-              <span className={`badge ${item.active ? "badge--success" : "badge--muted"}`}>
-                {item.active ? "已启用" : "未启用"}
-              </span>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </>

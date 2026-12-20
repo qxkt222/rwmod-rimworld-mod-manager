@@ -1,6 +1,6 @@
 ﻿[Setup]
 AppName=rwmod
-AppVersion=0.9.0
+AppVersion=0.10.0
 
 AppPublisher=qxkt222
 DefaultDirName={commonpf}\rwmod
@@ -20,6 +20,12 @@ Source: "dist\rwmod.exe"; DestDir: "{app}"
 ; `package` is SteamCMD's ~30 MB self-update cache (the zip archives the client
 ; re-downloads on first run); excluding it is what keeps the installer small.
 Source: "steamcmd\*.*"; DestDir: "{app}\steamcmd"; Flags: recursesubdirs createallsubdirs; Excludes: "steamapps\*,userdata,depotcache,appcache,logs,siteserverui,package,*.old,update_hosts_cached.vdf"
+; v0.10 C# parallel downloader (directory publish: exe + dlls + SteamKit2.dll).
+; Kept outside rwmod.exe (onefile) in the installed layout too so SteamKit2.dll
+; stays a replaceable file (LGPL-2.1 relinking); resolve_exe_path() checks
+; {app}\parallel-downloader\rwmod-parallel.exe.
+Source: "parallel-downloader\dist\*.*"; DestDir: "{app}\parallel-downloader"; Flags: recursesubdirs createallsubdirs
+Source: "parallel-downloader\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}\parallel-downloader"
 
 [Dirs]
 ; SteamCMD writes logs/, steamapps/ and appcache/ under {app}\steamcmd at runtime.

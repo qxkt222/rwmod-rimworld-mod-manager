@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.10.0] - 2026-12-20
+
+### Added
+
+- **并行下载引擎**（`parallel-downloader/`，C# / .NET 8 / SteamKit2 3.5.0）——
+  自研 Steam 匿名客户端，取代 SteamCMD 成为默认下载方式：
+  - 多 Mod 并行 + chunk 级并发（默认 2 个 Mod × 8 连接/Mod，总连接封顶 16，可配置）；
+  - manifest 级增量更新（本地已有且未变的文件/chunk 不重下）、文件 SHA-1 校验、断点续传；
+  - chunk 缓存（`~/.rwmod/chunk-cache`）保留 7 天，同 manifest 复用；
+  - 单 Mod 最多尝试 3 次，失败自动回退 SteamCMD 单 Mod，再失败回退 Skymods，事件控制台可见；
+  - 下载引擎可选 `auto`（默认）/ `parallel` / `steamcmd`，配置面板可调
+    `download_engine`、`parallel_connections`、`parallel_total_connections`、
+    `parallel_jobs`、`parallel_exe_path`（空 = 自动从安装包内解析）。
+- **本地修改冲突审批** —— 新版本先完整下载到 staging，不直接覆盖本地被改过的文件；
+  模态弹窗按 Mod 分组、逐文件选「重下覆盖」或「保留本地修改」，关闭弹窗则保持
+  「待确认」（队列状态 `conflict_pending`）且不阻塞其他下载，可从队列行或事件控制台重开。
+  新增 `GET /api/conflicts`、`POST /api/conflicts/{id}/resolve`。
+- **Workshop 缓存管理** —— 统计 `steamcmd/steamapps/workshop/content/294100` 占用、
+  对比已安装 Mod，一键清理未安装缓存（`GET /api/cache/workshop`、
+  `POST /api/cache/workshop/clean`，下载面板内嵌区块）。
+- **更新治理** —— 按实例锁定 Mod 不参与一键更新（`GET/POST /api/mods/locks`）、
+  更新前变更预览（`GET /api/auto-update/preview`）、回滚成功写事件（warn / update）。
+- **存档体检** —— 扫描存档引用的 Mod，检测缺失 Mod、游戏版本不符、排序异常并给出
+  修复建议（`GET /api/saves/{save_name}/health`，存档面板内嵌报告）。
+- **档案对比** —— 当前 ModsConfig 与档案、档案与档案之间对比启用列表差异
+  （`POST /api/profiles/diff`，档案面板内嵌对比区块）。
+
+### Changed
+
+- 数据库 schema v5 → **v6**（新增 `installed_manifests` 增量清单表与
+  `pending_conflicts` 冲突待确认表，启动时自动迁移）。
+- 打包内置 `parallel-downloader/`（目录形式发布：`rwmod-parallel.exe` + 自包含运行时 +
+  独立 `SteamKit2.dll`），随附 `THIRD-PARTY-NOTICES.txt`；`rwmod.spec` / `rwmod.iss`
+  同步收录，CI Windows 打包 job 新增 C# 单测与发布步骤。
+- 队列默认走并行引擎，一次处理同组全部待下载项；保留 SteamCMD 批量路径作为回退。
+- README / 文档：功能表、下载说明与构建说明（.NET 8 SDK、`parallel-downloader/README.md`）；
+  `tools/integrity` 基线与巡检同步（路由 88 → 97、响应模型 83 → 102、功能 23 → 24）。
+
+### 许可说明（SteamKit2 / LGPL-2.1）
+
+- `parallel-downloader` 依赖 **SteamKit2 3.5.0**，许可证为 **LGPL-2.1**。发布形态为
+  目录形式而非单文件：`SteamKit2.dll` 与 `rwmod-parallel.exe` 同目录、独立存在，
+  用户可自行替换该 DLL（满足 LGPL-2.1 再链接要求）。LGPL-2.1 全文与上游仓库链接见
+  `parallel-downloader/THIRD-PARTY-NOTICES.txt`（安装后位于 `{app}\parallel-downloader\`；
+  单文件 exe 解包目录内位于 `_MEIPASS\parallel-downloader\`）。
+
 ## [0.9.0] - 2026-12-05
 
 ### Added

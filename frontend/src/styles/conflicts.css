@@ -1,0 +1,110 @@
+/* ═══════════════════════════════════════════════════════════════
+   ConflictDialog + conflict entry points (v0.10 parallel engine)
+   Design system: tokens only, 1px lines, no literal colours, no new shadows.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Wider variant of `.dialog-box` (layout.css) for multi-mod file lists. */
+.dialog-box--wide {
+  width: 640px;
+  max-width: 92vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.dialog-box--wide:focus { outline: none; }
+
+.conflict-intro { margin-bottom: 0; }
+
+.conflict-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--sp-1);
+  margin-bottom: var(--sp-2);
+}
+
+.conflict-empty {
+  padding: var(--sp-4);
+  text-align: center;
+  font-size: var(--fs-13);
+}
+
+.conflict-mod {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.conflict-mod__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.conflict-mod__title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.conflict-mod__folder {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conflict-mod__workshop { white-space: nowrap; font-size: var(--fs-12); }
+.conflict-mod__bulk { display: flex; gap: var(--sp-1); flex-shrink: 0; }
+
+.conflict-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.conflict-file:last-child { border-bottom: none; }
+
+.conflict-file__info { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.conflict-file__path { overflow-wrap: anywhere; color: var(--text); }
+
+.conflict-file__choices { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+
+.conflict-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-13);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.conflict-actions { margin-top: var(--sp-1); }
+
+.conflict-error {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--fs-12);
+}
+
+/* Clickable conflict rows in the bottom event console. */
+.console__item--action { cursor: pointer; }
+.console__item--action:hover { background: var(--surface); }
+.console__item--action:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--blue);
+}

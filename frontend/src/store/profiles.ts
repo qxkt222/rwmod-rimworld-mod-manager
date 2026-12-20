@@ -7,9 +7,13 @@
  */
 import { create } from "zustand";
 
-import { request, toMessage } from "../api/client";
+import { api, request, toMessage } from "../api/client";
+import type { ProfileDiffResponse } from "../api/types";
 import { bump } from "./bus";
 import type { LoadStatus } from "./config";
+
+/** Pseudo profile name standing for the live ModsConfig.xml. */
+export const CURRENT_PROFILE = "@current";
 
 export interface ProfileEntry {
   name: string;
@@ -35,6 +39,8 @@ export interface UndoResult {
   restored?: string | null;
 }
 
+export type DiffSide = "left" | "right";
+
 interface ProfilesState {
   profiles: ProfileEntry[];
   modsconfigPath: string | null;
@@ -43,6 +49,11 @@ interface ProfilesState {
   error: string | null;
   undoStatus: LoadStatus;
   undoError: string | null;
+  diffLeft: string;
+  diffRight: string;
+  diffResult: ProfileDiffResponse | null;
+  diffLoading: boolean;
+  diffError: string | null;
 
   load: () => Promise<void>;
   loadUndo: () => Promise<void>;
@@ -50,9 +61,11 @@ interface ProfilesState {
   restore: (name: string) => Promise<ProfileSaveResult>;
   remove: (name: string) => Promise<void>;
   undo: () => Promise<UndoResult>;
+  setDiffSide: (side: DiffSide, value: string) => void;
+  runDiff: () => Promise<void>;
 }
 
-export const useProfilesStore = create<ProfilesState>()((set) => ({
+export const useProfilesStore = create<ProfilesState>()((set, get) => ({
   profiles: [],
   modsconfigPath: null,
   undoSnapshots: [],
@@ -60,6 +73,11 @@ export const useProfilesStore = create<ProfilesState>()((set) => ({
   error: null,
   undoStatus: "idle",
   undoError: null,
+  diffLeft: CURRENT_PROFILE,
+  diffRight: "",
+  diffResult: null,
+  diffLoading: false,
+  diffError: null,
 
   load: async () => {
     set({ status: "loading", error: null });
@@ -68,14 +86,39 @@ export const useProfilesStore = create<ProfilesState>()((set) => ({
         profiles?: ProfileEntry[];
         modsconfig_path?: string | null;
       }>("get", "/api/profiles");
+      const names = (data.profiles ?? []).map((profile) => profile.name);
+      const state = get();
+      const diffLeft = state.diffLeft || CURRENT_PROFILE;
+      const diffRight =
+        state.diffRight && names.includes(state.diffRight)
+          ? state.diffRight
+          : (names.find((name) => name !== diffLeft) ?? names[0] ?? "");
       set({
         profiles: data.profiles ?? [],
         modsconfigPath: data.modsconfig_path ?? null,
         status: "ready",
+        diffLeft,
+        diffRight,
       });
     } catch (error) {
       set({ status: "error", error: toMessage(error) });
       throw error;
+    }
+  },
+
+  setDiffSide: (side, value) => {
+    if (side === "left") set({ diffLeft: value, diffError: null });
+    else set({ diffRight: value, diffError: null });
+  },
+
+  runDiff: async () => {
+    const { diffLeft, diffRight } = get();
+    set({ diffLoading: true, diffError: null });
+    try {
+      const result = await api.diffProfiles(diffLeft, diffRight);
+      set({ diffResult: result, diffLoading: false });
+    } catch (error) {
+      set({ diffError: toMessage(error), diffResult: null, diffLoading: false });
     }
   },
 
