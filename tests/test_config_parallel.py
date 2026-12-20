@@ -4,6 +4,7 @@ and GET/POST /api/config.
 
 from __future__ import annotations
 
+import os
 import tomllib
 from pathlib import Path
 
@@ -12,6 +13,9 @@ from fastapi.testclient import TestClient
 
 from rwmod.config import Config
 from rwmod.errors import ConfigError
+
+# An absolute path that the API accepts on every platform CI runs on.
+_EXE_ABS = "E:/Tools/rwmod-parallel.exe" if os.name == "nt" else "/opt/Tools/rwmod-parallel.exe"
 
 NEW_DEFAULTS = {
     "download_engine": "auto",
@@ -178,7 +182,7 @@ class TestConfigApi:
                 "parallel_connections": 12,
                 "parallel_total_connections": 24,
                 "parallel_jobs": 4,
-                "parallel_exe_path": "E:/Tools/rwmod-parallel.exe",
+                "parallel_exe_path": _EXE_ABS,
             },
         )
         assert resp.status_code == 200, resp.text
@@ -187,7 +191,7 @@ class TestConfigApi:
         assert data["parallel_connections"] == 12
         assert data["parallel_total_connections"] == 24
         assert data["parallel_jobs"] == 4
-        assert data["parallel_exe_path"] == "E:/Tools/rwmod-parallel.exe"
+        assert data["parallel_exe_path"] == _EXE_ABS
 
         # Persisted to the isolated config file and reloaded from disk.
         loaded = Config.load()
@@ -195,7 +199,7 @@ class TestConfigApi:
         assert loaded.parallel_connections == 12
         assert loaded.parallel_total_connections == 24
         assert loaded.parallel_jobs == 4
-        assert loaded.parallel_exe_path == "E:/Tools/rwmod-parallel.exe"
+        assert loaded.parallel_exe_path == _EXE_ABS
 
     def test_post_omitted_fields_keep_their_values(self, client: TestClient):
         assert client.post("/api/config", json={"parallel_jobs": 5}).status_code == 200
