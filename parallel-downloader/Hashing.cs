@@ -18,6 +18,9 @@ public static class Hashing
         return new string(chars);
     }
 
+    /// <summary>SHA-1 of an empty byte sequence (da39a3ee…).</summary>
+    public static readonly string EmptyFileSha1 = Sha1Hex(ReadOnlySpan<byte>.Empty);
+
     public static string Sha1Hex(ReadOnlySpan<byte> data) => BytesToHex(SHA1.HashData(data));
 
     public static string Sha1HexFile(string path)

@@ -65,6 +65,38 @@ public class ManifestStoreTests
     }
 
     [Fact]
+    public void ReadNormalizesZeroByteFilePlaceholderHash()
+    {
+        using var tmp = new TempDir();
+        var path = ManifestStore.WriteManifest(tmp.Combine("out"), SampleManifest());
+
+        var read = ManifestStore.Read(path);
+
+        Assert.Equal(Hashing.EmptyFileSha1, read.Files[1].Sha1);
+    }
+
+    [Fact]
+    public void ZeroByteFile_WithLegacyPlaceholderPrevSha_IsUnchangedNotConflict()
+    {
+        using var tmp = new TempDir();
+        var path = ManifestStore.WriteManifest(tmp.Combine("out"), SampleManifest());
+        var prev = ManifestStore.Read(path).ToSha1Map();
+        var local = new Dictionary<string, LocalFileInfo>(PathKey.Comparer)
+        {
+            ["Textures/中文.png"] = new LocalFileInfo("Textures/中文.png", 0, Hashing.EmptyFileSha1),
+        };
+        var newFiles = new[]
+        {
+            new ManifestFileEntry { Path = "Textures/中文.png", Size = 0, Sha1 = Hashing.EmptyFileSha1 },
+        };
+
+        var diff = DiffCalculator.Compute(newFiles, prev, local);
+
+        Assert.Empty(diff.Conflicts);
+        Assert.Equal(DiffCalculator.StatusUnchanged, diff.StatusByPath["Textures/中文.png"]);
+    }
+
+    [Fact]
     public void WrittenJsonUsesFrozenFieldNamesAndUtf8NoBom()
     {
         using var tmp = new TempDir();

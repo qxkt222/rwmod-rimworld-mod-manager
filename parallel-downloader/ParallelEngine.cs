@@ -265,6 +265,11 @@ public sealed class ParallelEngine
                 Sha1 = raw.Sha1 ?? string.Empty,
                 Chunks = raw.Chunks ?? new List<ChunkEntry>(),
             };
+            // Steam depot manifests carry a placeholder hash for zero-byte files
+            // (not sha1("")), so the on-disk empty file would never verify and
+            // re-downloading cannot produce different bytes. Use the real
+            // empty-file hash so verification and local diffing both match.
+            if (entry.Size == 0) entry.Sha1 = Hashing.EmptyFileSha1;
             manifestEntries.Add(entry);
 
             if (PathSafety.IsReparseOnPath(outDirFull, fullPath))
@@ -605,6 +610,7 @@ public sealed class ParallelEngine
         try
         {
             if (!File.Exists(fullPath)) return false;
+            if (f.Size == 0) return new FileInfo(fullPath).Length == 0;
             var actual = Hashing.Sha1HexFile(fullPath);
             return PathKey.Sha1Equals(actual, f.Sha1);
         }

@@ -43,7 +43,14 @@ public static class ManifestStore
         var manifest = JsonSerializer.Deserialize<ModManifest>(json, Options)
                        ?? throw new InvalidDataException("manifest JSON is empty");
         manifest.Files ??= new List<ManifestFileEntry>();
-        foreach (var f in manifest.Files) f.Chunks ??= new List<ChunkEntry>();
+        foreach (var f in manifest.Files)
+        {
+            f.Chunks ??= new List<ChunkEntry>();
+            // Manifests written before the zero-byte fix kept Steam's placeholder
+            // hash; normalise on read so prev-manifest diffing matches the real
+            // (empty) local file instead of reporting a conflict.
+            if (f.Size == 0) f.Sha1 = Hashing.EmptyFileSha1;
+        }
         return manifest;
     }
 

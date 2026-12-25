@@ -100,6 +100,37 @@ public class EngineTests
     }
 
     [Fact]
+    public async Task ZeroByteFile_WithSteamPlaceholderSha1_VerifiesAndIsInstalledEmpty()
+    {
+        using var h = new Harness();
+        var data = TestData.Pattern(500, 3);
+        var mod = new FakeMod()
+            .AddFile("Data/One.txt", data, chunkSize: 250)
+            .AddFile("Source/obj/Debug/a.csproj.Up2Date", Array.Empty<byte>());
+        // Steam's depot manifest stores a placeholder hash for zero-byte files
+        // instead of sha1(""), which used to fail file verification forever.
+        mod.Files[^1].Sha1 = new string('0', 40);
+        h.Content.AddMod("111", mod);
+        h.MetadataResults["111"] = ManifestIdResult.Success("888");
+
+        var outDir = h.Tmp.Combine("out");
+        var results = await h.NewEngine().RunAsync(h.Spec("cache", new ModSpec { WorkshopId = "111", OutDir = outDir }));
+
+        var r = Assert.Single(results);
+        Assert.True(r.Ok);
+        var emptyPath = Path.Combine(outDir, "Source", "obj", "Debug", "a.csproj.Up2Date");
+        Assert.True(File.Exists(emptyPath));
+        Assert.Equal(0, new FileInfo(emptyPath).Length);
+        Assert.Equal(data, File.ReadAllBytes(Path.Combine(outDir, "Data", "One.txt")));
+
+        var manifest = ManifestStore.Read(Path.Combine(outDir, ".rwmod-manifest.json"));
+        var emptyEntry = Assert.Single(manifest.Files, f => f.Size == 0);
+        Assert.Equal(Hashing.EmptyFileSha1, emptyEntry.Sha1);
+        Assert.DoesNotContain(h.Logs, l => l.Contains("verification failed", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.EventsList(), e => e.GetProperty("event").GetString() == "mod_error");
+    }
+
+    [Fact]
     public async Task ResolvesBackslashManifestPathsUnderOutDir()
     {
         using var h = new Harness();
