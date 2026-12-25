@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.10.1] - 2026-12-25
+
+### Fixed
+
+- **并行下载引擎覆盖全部下载入口**：`download_batch` / `download_one` 成为唯一引擎分派点，
+  「下载合集」「下载 Mod」「导入列表/合集/ModsConfig」「存档补装」不再绕过并行引擎走 SteamCMD；
+  并行失败仍自动回退 SteamCMD → Skymods，取消不回退，队列回退强制 SteamCMD 防递归。
+- **合集 / 导入整批交给并行引擎**：并行引擎就绪时不再按 SteamCMD 时代的 `BATCH_SIZE=6` 切批，
+  整个合集一次送进同一进程（引擎内按 `parallel_jobs` / 连接数上限自行调度），
+  527 个 Mod 从 88 次进程启动变为 1 次；单进程等待上限 40 分钟 → 4 小时；
+  批量预查已安装目录（一次扫描替代逐个全量扫描）。
+- **0 字节文件校验**：Steam depot manifest 对 0 字节文件存的是占位 hash 而非 `sha1("")`，
+  导致含空文件（`db.lock`、`*.Up2Date`、`*.stamp` 等）的 Mod 反复 `sha1 mismatch`
+  重试后回退 SteamCMD；现对 0 字节文件统一规范为 `sha1("")` 并只校验长度为 0，
+  读取旧 manifest 时同样规范化。
+- **SSE 下载流刷新**：下载/合集/导入 SSE 流收到 `ok`/`warn`/`fail`/`done`/`info` 帧时
+  节流刷新事件控制台与冲突列表，并行引擎在 SSE 路径产生的冲突弹窗与事件实时出现；
+  1.5 秒节流 + 尾随。
+- 新建实例未指定 `steamcmd_path` 时继承当前活动实例路径，不再回退到仓库内 `steamcmd/`。
+
+### Changed
+
+- 版本 0.10.1；重新打包 `rwmod.exe` 与 `rwmod_setup.exe`（内置修复后的 `rwmod-parallel.exe`）。
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

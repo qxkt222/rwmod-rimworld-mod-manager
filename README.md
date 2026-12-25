@@ -10,7 +10,7 @@
 后端 FastAPI + SQLite（Python 3.13），前端 React 19 + Vite + Zustand，并行下载器 C# / .NET 8 / SteamKit2，
 单文件 exe 与 Web UI 双入口（15 个面板 + 底部事件控制台）。
 
-当前版本 **0.10.0**。
+当前版本 **0.10.1**。
 
 ## ✨ 功能
 
@@ -212,14 +212,14 @@ npm run build
 npm run gen:api   # 从 OpenAPI 重新生成类型
 ```
 
-当前基线（v0.10.0）：
+当前基线（v0.10.1）：
 
 | 层 | 数量 |
 |---|---|
-| 后端 pytest | **1808 passed / 0 failed / 10 skipped**（另有 12 个 `network` 用例默认不跑），覆盖率 **91.37%** |
+| 后端 pytest | **1826 passed / 0 failed / 10 skipped**（另有 13 个 `network` 用例默认不跑），覆盖率 **91.34%** |
 | 功能完整性巡检 | 34 项检查 0 失败（基线：路由 97 / 面板 15 / 功能 24 / 响应模型 102） |
-| C# 单测 | **126 passed**（`dotnet test parallel-downloader/tests/rwmod-parallel.Tests.csproj`） |
-| 前端 Vitest | **76 passed**（16 个测试文件） |
+| C# 单测 | **129 passed**（`dotnet test parallel-downloader/tests/rwmod-parallel.Tests.csproj`） |
+| 前端 Vitest | **81 passed**（17 个测试文件） |
 | E2E Playwright | **93 passed / 0 failed / 0 skipped** |
 
 E2E 会启动真实后端，但 HOME/USERPROFILE 指向临时目录，不会读写真实存档或配置。
@@ -233,14 +233,14 @@ E2E 会启动真实后端，但 HOME/USERPROFILE 指向临时目录，不会读�
 dotnet test parallel-downloader/tests/rwmod-parallel.Tests.csproj
 dotnet publish parallel-downloader/rwmod-parallel.csproj -c Release -r win-x64 --self-contained true -o parallel-downloader/dist
 parallel-downloader/dist/rwmod-parallel.exe --selftest
-# 期望：{"ok":true,"checks":8,"version":"0.10.0","steamkit":"3.5.0.0","runtime":"8.0.34"}
+# 期望：{"ok":true,"checks":8,"version":"0.10.1","steamkit":"3.5.0.0","runtime":"8.0.34"}
 ```
 
 协议、单测、自检与 LGPL-2.1 说明见 [`parallel-downloader/README.md`](parallel-downloader/README.md)
 与 [`parallel-downloader/THIRD-PARTY-NOTICES.txt`](parallel-downloader/THIRD-PARTY-NOTICES.txt)。
 随后按常规打包（`pyinstaller --noconfirm rwmod.spec` 与 `ISCC.exe rwmod.iss`），
 `rwmod.spec` / `rwmod.iss` 会把 `parallel-downloader/` 一并打进单文件 exe 与安装包
-（0.10.0 产物：`rwmod.exe` 88.0 MiB、`rwmod_setup.exe` 133.5 MiB）。
+（0.10.1 产物：`rwmod.exe` 88.0 MiB、`rwmod_setup.exe` 133.5 MiB）。
 
 ## 🏗 架构
 

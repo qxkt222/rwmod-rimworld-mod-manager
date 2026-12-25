@@ -44,7 +44,7 @@ manifest 往返、进度节流/速度估算，以及用假 ContentSource 驱动�
 
 ```bash
 parallel-downloader/dist/rwmod-parallel.exe --selftest
-# 例：{"ok":true,"checks":8,"version":"0.10.0","steamkit":"3.5.0.0","runtime":"8.0.34"}
+# 例：{"ok":true,"checks":8,"version":"0.10.1","steamkit":"3.5.0.0","runtime":"8.0.34"}
 ```
 
 不联网、只写系统临时目录，成功打印一行 `{"ok":true,...}` 并退出 0；失败打印 `{"ok":false,...}` 退出 1。
