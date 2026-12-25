@@ -101,7 +101,8 @@ def _install_mod(mods_dir: Path, folder: str, wid: str) -> Path:
 def _fake_batch(sink: list[dict]):
     """download_batch stub that records (ids, force) and reports success."""
 
-    def fake(config, ids, force=False, extra_out=None, progress_cb=None):
+    def fake(config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True):
+        assert allow_parallel is False  # queue fallback → SteamCMD directly
         sink.append({"ids": list(ids), "force": force})
         return {i: True for i in ids}
 
@@ -271,7 +272,8 @@ def test_failed_item_snapshot_exposes_structured_error(env: SimpleNamespace) -> 
     q.add(["111"])
     items = list(q.items)
 
-    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True):
+        assert allow_parallel is False  # queue fallback → SteamCMD directly
         return BatchResult(
             {mid: False for mid in ids},
             {

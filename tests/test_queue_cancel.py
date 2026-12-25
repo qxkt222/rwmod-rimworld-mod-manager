@@ -139,7 +139,11 @@ class TestQueueCancel:
         q.add(["111", "222"])
         items = list(q.items)
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False
+
             q.remove("111")  # user clicks ✕ while the shared process is running
             return BatchResult(
                 {mid: False for mid in ids},
@@ -172,7 +176,11 @@ class TestQueueCancel:
         q.add(["111", "222"])
         items = list(q.items)
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False
+
             q.remove("111")
             return BatchResult(
                 {"111": False, "222": True},
@@ -204,7 +212,11 @@ class TestQueueCancel:
         item = q.items[0]
         item.retry_count = MAX_INTERRUPT_RETRIES  # already used up its requeues
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False
+
             return BatchResult(
                 {mid: False for mid in ids},
                 {
@@ -269,7 +281,11 @@ class TestQueueCancel:
 
         calls: list[list[str]] = []
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False
+
             calls.append(list(ids))
             return {mid: True for mid in ids}
 
@@ -312,7 +328,10 @@ class TestQueueCancel:
         q.add(["111", "222"])
         items = list(q.items)
 
-        def cancelling_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def cancelling_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False
             q.remove("111")
             return BatchResult(
                 {mid: False for mid in ids},
@@ -363,7 +382,11 @@ class TestQueueInstanceBatching:
         assert q.add(["222"], instance_id="beta")[0].instance_id == "beta"
         seen: list[tuple[str, str, tuple[str, ...]]] = []
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False
+
             seen.append((config.active_instance, str(config.mods_dir), tuple(ids)))
             return {mid: True for mid in ids}
 
@@ -399,7 +422,11 @@ class TestQueueInstanceBatching:
         q.add(["111"], instance_id="beta")
         seen: list[tuple[str, tuple[str, ...]]] = []
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False
+
             seen.append((config.active_instance, tuple(ids)))
             return {mid: True for mid in ids}
 
@@ -440,7 +467,11 @@ class TestQueueInstanceBatching:
         q.add(["111"], instance_id="ghost")
         calls: list[list[str]] = []
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False
+
             calls.append(list(ids))
             return {mid: True for mid in ids}
 

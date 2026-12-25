@@ -8,6 +8,8 @@
 import { create } from "zustand";
 
 import { openSSE, type SseHandle } from "../api/sse";
+import { useConflictsStore } from "./conflicts";
+import { useEventsStore } from "./events";
 
 export type ChannelName = "download" | "collection" | "import";
 
@@ -27,6 +29,12 @@ interface StreamFrame {
 }
 
 const MAX_LINES = 2_000;
+
+/**
+ * Frames worth a backend store refresh. Progress-like frames (`progress`,
+ * `start`, `skip`) are excluded so a fast download cannot spam the API.
+ */
+const REFRESH_EVENTS: ReadonlySet<string> = new Set(["ok", "warn", "fail", "done", "info"]);
 
 function emptyChannel(): TransferChannel {
   return { lines: [], progress: 0, streaming: false, error: null };
@@ -119,6 +127,13 @@ export const useTransferStore = create<TransferState>()((set, get) => ({
           get().finish(channel);
         } else if (frame.event === "fail") {
           get().fail(channel, frame.msg ?? "传输失败");
+        }
+        // SSE transfers bypass the queue/WS bridge, so conflicts and backend
+        // events written by the download engine are pulled here instead.
+        // Throttled per store; the trailing call covers the terminal frame.
+        if (typeof frame.event === "string" && REFRESH_EVENTS.has(frame.event)) {
+          useEventsStore.getState().refreshThrottled();
+          useConflictsStore.getState().refreshThrottled();
         }
       },
       onError: (error) => {

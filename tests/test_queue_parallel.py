@@ -249,7 +249,8 @@ def test_partial_failure_falls_back_only_failed_ids(tmp_path: Path):
     )
     fallback_calls: list[list[str]] = []
 
-    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True):
+        assert allow_parallel is False
         fallback_calls.append(list(ids))
         return {mid: True for mid in ids}
 
@@ -289,7 +290,8 @@ def test_fallback_failure_marks_item_failed(tmp_path: Path):
     )
     fallback_calls: list[list[str]] = []
 
-    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True):
+        assert allow_parallel is False
         fallback_calls.append(list(ids))
         return {mid: False for mid in ids}
 
@@ -318,7 +320,8 @@ def test_steamcmd_engine_never_calls_parallel(tmp_path: Path):
     items = list(q.items)
     batch_calls: list[list[str]] = []
 
-    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True):
+        assert allow_parallel is False
         batch_calls.append(list(ids))
         return {mid: True for mid in ids}
 
@@ -341,7 +344,8 @@ def test_missing_exe_falls_back_to_steamcmd_with_warn_event(tmp_path: Path, monk
     items = list(q.items)
     batch_calls: list[list[str]] = []
 
-    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True):
+        assert allow_parallel is False
         batch_calls.append(list(ids))
         return {mid: True for mid in ids}
 

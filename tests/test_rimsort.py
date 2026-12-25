@@ -195,8 +195,20 @@ _REAL_CONFIG = (
 _REAL_MODS = Path("D:/RimWorld/Mods")
 
 
+def _real_mods_present() -> bool:
+    """True when the real Mods dir exists *and* holds at least one mod folder.
+
+    An existing-but-empty ``D:/RimWorld/Mods`` (e.g. after the user cleared
+    it) must skip the real-install tests instead of failing them.
+    """
+    try:
+        return _REAL_MODS.is_dir() and any(p.is_dir() for p in _REAL_MODS.iterdir())
+    except OSError:
+        return False
+
+
 @pytest.mark.skipif(
-    not _REAL_CONFIG.exists() or not _REAL_MODS.is_dir(),
+    not _REAL_CONFIG.exists() or not _real_mods_present(),
     reason="local RimWorld install not present",
 )
 def test_compare_real_modsconfig_only_official_content_missing(tmp_path: Path):
@@ -271,7 +283,7 @@ class TestOfficialAnchoring:
         assert result["unresolved"] == ["someone.unknown"]
 
     @pytest.mark.skipif(
-        not _REAL_CONFIG.exists() or not _REAL_MODS.is_dir(),
+        not _REAL_CONFIG.exists() or not _real_mods_present(),
         reason="local RimWorld install not present",
     )
     def test_real_config_sorts_all_522_with_no_unresolved(self):
@@ -284,7 +296,7 @@ class TestOfficialAnchoring:
         assert result["sorted"][: len(ANCHOR_ORDER)] == ANCHOR_ORDER
 
     @pytest.mark.skipif(
-        not _REAL_CONFIG.exists() or not _REAL_MODS.is_dir(),
+        not _REAL_CONFIG.exists() or not _real_mods_present(),
         reason="local RimWorld install not present",
     )
     def test_real_apply_keeps_every_id_and_anchors_official(self, tmp_path: Path):

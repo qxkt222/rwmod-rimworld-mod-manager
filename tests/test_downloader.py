@@ -144,7 +144,11 @@ class TestForceOverwriteAtomic:
     def _make_config(self, tmp_path: Path):
         from rwmod.config import Config
 
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path / "Mods")
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path / "Mods",
+            download_engine="steamcmd",
+        )
         cfg.mods_dir.mkdir(parents=True)
         cfg.backup_dir = tmp_path / "Backups"
         return cfg
@@ -246,7 +250,11 @@ class TestInstallFromStagingExcludesInternalFiles:
         from rwmod.config import Config
         from rwmod.downloader import install_from_dir
 
-        cfg = Config(steamcmd_path=tmp_path / "steamcmd.exe", mods_dir=tmp_path / "Mods")
+        cfg = Config(
+            steamcmd_path=tmp_path / "steamcmd.exe",
+            mods_dir=tmp_path / "Mods",
+            download_engine="steamcmd",
+        )
         cfg.mods_dir.mkdir(parents=True)
         cfg.backup_dir = tmp_path / "Backups"
 

@@ -122,6 +122,21 @@ def _instance_scope(config: Config) -> str | None:
     return iid if isinstance(iid, str) and iid else None
 
 
+def _parallel_ready(config: Config) -> bool:
+    """True when the parallel engine is selected and its exe resolves.
+
+    Imported lazily inside the function: ``rwmod.download.parallel_downloader``
+    imports this module at top level, so a module-level import here would be a
+    cycle. Calls go through the module attribute so tests can patch
+    ``rwmod.download.parallel_downloader.resolve_exe_path`` /
+    ``run_parallel``.
+    """
+    from rwmod.download import parallel_downloader
+
+    engine = getattr(config, "download_engine", "auto")
+    return engine != "steamcmd" and parallel_downloader.resolve_exe_path(config) is not None
+
+
 def _find_existing(mods_dir: Path, mod_id: str, instance_id: str | None = None) -> Path | None:
     """Find an installed mod folder by workshop ID.
 
@@ -381,8 +396,15 @@ def download_batch(
     extra_out: list[str] | None = None,
     progress_cb: Callable[[str, float, float, float], None] | None = None,
     outcomes: dict[str, DownloadOutcome] | None = None,
+    allow_parallel: bool = True,
 ) -> BatchResult:
-    """Download several mods in ONE SteamCMD process — the fast path.
+    """Download several mods — parallel engine first, SteamCMD as fallback.
+
+    This is the single engine-dispatch point: ``auto``/``parallel`` hand the
+    batch to ``rwmod-parallel.exe`` when it resolves, and only the ids that
+    failed there fall through to the historical SteamCMD batch below.
+    ``allow_parallel=False`` (used by the queue's own fallback) forces the
+    SteamCMD path directly.
 
     The per-mod login/startup overhead of SteamCMD (several seconds per
     process) is paid once for the whole batch, and SteamCMD runs the item
@@ -515,6 +537,80 @@ def download_batch(
     if not todo:
         return _finish()
 
+    # ── parallel engine first (when enabled + exe present) ────────
+    # Only ids that fail here fall through to the SteamCMD batch below;
+    # cancelled ids never enter the fallback. The import stays inside the
+    # function (and calls go through the module attribute) to avoid the
+    # downloader ↔ parallel_downloader import cycle.
+    if allow_parallel and _parallel_ready(config):
+        from rwmod.download import parallel_downloader
+
+        p_out = parallel_downloader.run_parallel(
+            config, todo, force=force, progress_cb=progress_cb, instance_id=iid
+        )
+        parallel_ok: list[str] = []
+        failed_todo: list[str] = []
+        for mid in todo:
+            o = p_out.get(mid)
+            if o is not None and o.cancelled:
+                out[mid] = False
+                _record(mid, False, ErrorKind.CANCELLED, o.error_detail or "并行下载已取消")
+                continue
+            if o is not None and o.ok:
+                out[mid] = True
+                _record(mid, True, ErrorKind.OK, "")
+                parallel_ok.append(mid)
+                continue
+            out[mid] = False
+            _record(
+                mid,
+                False,
+                (o.error_kind if o is not None else "") or ErrorKind.UNKNOWN,
+                (o.error_detail if o is not None else "") or "并行下载失败",
+            )
+            failed_todo.append(mid)
+
+        # Collect dependencies for the mods the parallel engine installed.
+        # Each worker fills its own list; the lists are merged into
+        # ``extra_out`` on this thread afterwards (no concurrent appends).
+        if parallel_ok:
+
+            def _collect_one(mid: str) -> list[str]:
+                deps: list[str] = []
+                _collect_deps(config, mid, deps)
+                return deps
+
+            with ThreadPoolExecutor(
+                max_workers=min(_BATCH_WORKERS, max(1, len(parallel_ok)))
+            ) as ex:
+                collected = list(ex.map(_collect_one, parallel_ok))
+            if extra_out is not None:
+                for deps in collected:
+                    extra_out.extend(deps)
+
+        if not failed_todo:
+            return _finish()
+
+        try:
+            from rwmod import database
+
+            database.events_append(
+                "warn",
+                "download",
+                f"并行下载失败，回退 SteamCMD（{len(failed_todo)} 个 Mod）",
+                "",
+            )
+        except Exception:  # noqa: BLE001 — audit trail is best-effort
+            _log.debug("写入并行下载回退事件失败")
+        _log.warning(
+            "并行下载失败，回退 SteamCMD（%s 个 Mod）: %s",
+            len(failed_todo),
+            ", ".join(failed_todo),
+        )
+        todo = failed_todo
+    elif allow_parallel and getattr(config, "download_engine", "auto") != "steamcmd":
+        _log.warning("未找到并行下载器，回退 SteamCMD")
+
     # ── batch SteamCMD download (one process, one login) ──────────
     steamcmd = SteamCMD(config.steamcmd_path)
     # Cancellation is scoped per installation: the batch registers under
@@ -615,8 +711,11 @@ def download_batch(
             _record(mid, False, r.error_kind, r.error_detail or ErrorKind.explain(r.error_kind))
             continue
         # Recoverable failure → per-mod retry path (own retries + Skymods).
+        # allow_parallel=False: this is already the SteamCMD fallback, so the
+        # retry must stay on SteamCMD instead of re-entering the parallel
+        # engine for the same id.
         one_out: list[DownloadOutcome] = []
-        out[mid] = download_one(config, mid, force, outcome_out=one_out)
+        out[mid] = download_one(config, mid, force, outcome_out=one_out, allow_parallel=False)
         if one_out:
             outcome_map[mid] = one_out[0]
         else:
@@ -637,6 +736,7 @@ def download_one(
     force: bool = False,
     _visited: set[str] | None = None,
     outcome_out: list[DownloadOutcome] | None = None,
+    allow_parallel: bool = True,
 ) -> bool:
     """Download a single mod. Returns True on success.
 
@@ -652,6 +752,11 @@ def download_one(
     collection/dependency graph would otherwise recurse forever (A → B → A).
     ``outcome_out`` receives one ``DownloadOutcome`` for the *top-level* id
     (recursive child downloads do not append to it).
+
+    Engine dispatch: when ``allow_parallel`` is true and the parallel engine is
+    selected + its exe resolves, the mod is downloaded there first; failures
+    (not cancels) fall back to the historical SteamCMD/Skymods path below.
+    ``allow_parallel=False`` forces that SteamCMD path (queue fallback).
     """
     visited = set() if _visited is None else _visited
     if mod_id in visited:
@@ -659,12 +764,52 @@ def download_one(
         return False
     visited.add(mod_id)
 
-    deferred: list[str] = []
+    if allow_parallel and _parallel_ready(config):
+        from rwmod.download import parallel_downloader
+
+        iid = _instance_scope(config)
+        existing = _find_existing(config.mods_dir, mod_id, instance_id=iid)
+        if existing is not None and not force:
+            _log.info("已安装: %s", existing.name)
+            if outcome_out is not None:
+                outcome_out.append(DownloadOutcome(True, ErrorKind.OK, "已安装"))
+            return True
+        p_out = parallel_downloader.run_parallel(
+            config, [mod_id], force=force, progress_cb=None, instance_id=iid
+        )
+        o = p_out.get(mod_id)
+        if o is not None and o.cancelled:
+            if outcome_out is not None:
+                outcome_out.append(
+                    DownloadOutcome(False, ErrorKind.CANCELLED, o.error_detail or "并行下载已取消")
+                )
+            return False
+        if o is not None and o.ok:
+            # Parallel success (a local-edit conflict was staged + recorded by
+            # run_parallel and is handled by the conflict dialog — count as ok).
+            deferred: list[str] = []
+            with _lock_for(mod_id):
+                _collect_deps(config, mod_id, deferred)
+            for pid in deferred:
+                _log.info("下载子项/依赖（锁外）: %s", pid)
+                download_one(config, pid, force, _visited=visited, allow_parallel=allow_parallel)
+            if outcome_out is not None:
+                outcome_out.append(DownloadOutcome(True, ErrorKind.OK, ""))
+            return True
+        _log.warning(
+            "并行下载 %s 失败，回退 SteamCMD: %s",
+            mod_id,
+            (o.error_detail if o is not None else "") or "无结果",
+        )
+    elif allow_parallel and getattr(config, "download_engine", "auto") != "steamcmd":
+        _log.warning("未找到并行下载器，回退 SteamCMD")
+
+    deferred = []
     with _lock_for(mod_id):
         ok = _download_one_unlocked(config, mod_id, force, deferred, visited, outcome_out)
     for pid in deferred:
         _log.info("下载子项/依赖（锁外）: %s", pid)
-        download_one(config, pid, force, _visited=visited)
+        download_one(config, pid, force, _visited=visited, allow_parallel=allow_parallel)
     return ok
 
 

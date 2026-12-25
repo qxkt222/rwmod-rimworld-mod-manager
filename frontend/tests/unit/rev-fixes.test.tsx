@@ -17,6 +17,8 @@ import { DashboardPanel } from "../../src/panels/DashboardPanel";
 import { DownloadPanel } from "../../src/panels/DownloadPanel";
 import { QueuePanel } from "../../src/panels/QueuePanel";
 import { useConfigStore } from "../../src/store/config";
+import { resetConflicts } from "../../src/store/conflicts";
+import { resetEvents } from "../../src/store/events";
 import { useModsStore } from "../../src/store/mods";
 import { useQueueStore } from "../../src/store/queue";
 import { useTransferStore } from "../../src/store/transfer";
@@ -68,6 +70,8 @@ function configBody(activeInstance: string) {
 
 beforeEach(() => {
   resetUI();
+  resetConflicts();
+  resetEvents();
   stopBootstrap();
   useTransferStore.getState().clear("download");
   useQueueStore.setState({ items: [], paused: false, status: "idle", error: null });
@@ -86,6 +90,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetConflicts();
+  resetEvents();
   stopBootstrap();
   server.resetHandlers();
 });
@@ -164,6 +170,9 @@ describe("REV-008 download batch result", () => {
       http.get("*/api/queue", () => HttpResponse.json({ items: [], paused: false })),
       http.get("*/api/mods", () => HttpResponse.json([])),
       http.get("*/api/cache/workshop", () => HttpResponse.json(emptyWorkshopCache)),
+      // SSE terminal frames refresh the events and conflicts stores.
+      http.get("*/api/events", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/conflicts", () => HttpResponse.json({ conflicts: [] })),
     );
 
     render(
@@ -194,6 +203,9 @@ describe("REV-008 download batch result", () => {
       http.get("*/api/queue", () => HttpResponse.json({ items: [], paused: false })),
       http.get("*/api/mods", () => HttpResponse.json([])),
       http.get("*/api/cache/workshop", () => HttpResponse.json(emptyWorkshopCache)),
+      // SSE terminal frames refresh the events and conflicts stores.
+      http.get("*/api/events", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/conflicts", () => HttpResponse.json({ conflicts: [] })),
     );
 
     render(

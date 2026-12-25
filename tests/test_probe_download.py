@@ -1084,7 +1084,10 @@ class TestQueueStateMachine:
         q.items.append(item)
         calls: list[dict] = []
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False  # queue fallback → SteamCMD directly
             calls.append({"ids": list(ids), "force": force})
             return {mid: True for mid in ids}
 
@@ -1100,7 +1103,9 @@ class TestQueueStateMachine:
         q.items.append(item)
         monkeypatch.setattr(
             "rwmod.queue.download_batch",
-            lambda config, ids, force=False, extra_out=None, progress_cb=None: {"111": False},
+            lambda config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=False: {
+                "111": False
+            },
         )
         asyncio.run(q._process_batch(cfg, [item], force=False))
         assert (item.status, item.progress) == ("failed", 0)
@@ -1112,7 +1117,9 @@ class TestQueueStateMachine:
         q.items.append(item)
         monkeypatch.setattr(
             "rwmod.queue.download_batch",
-            lambda config, ids, force=False, extra_out=None, progress_cb=None: {"111": True},
+            lambda config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=False: {
+                "111": True
+            },
         )
         asyncio.run(q._process_batch(cfg, [item], force=False))
         assert item.status == "done" and item.name == "111"
@@ -1123,7 +1130,10 @@ class TestQueueStateMachine:
         item = QueueItem(id="111")
         q.items.append(item)
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False  # queue fallback → SteamCMD directly
             if extra_out is not None:
                 extra_out.append("999")
             return {mid: True for mid in ids}
@@ -1141,7 +1151,10 @@ class TestQueueStateMachine:
         monkeypatch.setattr("rwmod.queue.time", SimpleNamespace(monotonic=lambda: next(clock)))
         observed: dict[str, float | str] = {}
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False  # queue fallback → SteamCMD directly
             progress_cb("111", 42.0, 4200.0, 10000.0)
             progress_cb("111", 84.0, 8400.0, 10000.0)
             observed["downloaded"] = item.downloaded
@@ -1173,7 +1186,10 @@ class TestQueueWorker:
         seen: list[list[str]] = []
         lock = threading.Lock()
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False  # queue fallback → SteamCMD directly
             with lock:
                 seen.append(list(ids))
             time.sleep(0.1)
@@ -1235,7 +1251,10 @@ class TestQueueWorker:
         state = {"cur": 0, "max": 0, "calls": 0}
         guard = threading.Lock()
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False  # queue fallback → SteamCMD directly
             with guard:
                 state["cur"] += 1
                 state["calls"] += 1
@@ -1429,7 +1448,9 @@ class TestQueueAddAndNotify:
         assert len(added) == 1
         monkeypatch.setattr(
             "rwmod.queue.download_batch",
-            lambda config, ids, force=False, extra_out=None, progress_cb=None: {"111": True},
+            lambda config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=False: {
+                "111": True
+            },
         )
         asyncio.run(q._process_batch(cfg, added, force=False))
         assert added[0].status == "done"
@@ -1944,7 +1965,10 @@ class TestQueueResilience:
         item = QueueItem(id="111")
         q.items.append(item)
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False  # queue fallback → SteamCMD directly
             progress_cb("999", 50.0, 5.0, 10.0)  # not part of this batch
             return {"111": True}
 
@@ -1995,6 +2019,7 @@ class TestInstanceDownloadIsolation:
                 ),
             ],
             active_instance="beta",
+            download_engine="steamcmd",
         )
         return cfg, alpha_mods, beta_mods
 

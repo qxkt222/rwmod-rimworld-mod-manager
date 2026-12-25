@@ -40,7 +40,7 @@ def _cfg(tmp_path: Path) -> Config:
     exe = tmp_path / "steamcmd" / "steamcmd.exe"
     exe.parent.mkdir(parents=True, exist_ok=True)
     exe.touch()
-    cfg = Config(steamcmd_path=exe, mods_dir=tmp_path / "Mods")
+    cfg = Config(steamcmd_path=exe, mods_dir=tmp_path / "Mods", download_engine="steamcmd")
     cfg.mods_dir.mkdir()
     return cfg
 
@@ -279,18 +279,23 @@ class TestDownloadBatch:
         from rwmod.steamcmd import DownloadResult, ErrorKind
 
         retried: list[str] = []
+        retried_parallel_flags: list[bool] = []
 
         def fake_download_many(self, ids: list[str], progress_cb=None, instance_id=None):
             return {"111": DownloadResult(False, "111", ErrorKind.UNKNOWN, "blip")}
 
+        def fake_download_one(c, mid, force=False, outcome_out=None, allow_parallel=True):
+            retried.append(mid)
+            retried_parallel_flags.append(allow_parallel)
+            return True
+
         monkeypatch.setattr("rwmod.downloader.SteamCMD.workshop_download_many", fake_download_many)
-        monkeypatch.setattr(
-            "rwmod.downloader.download_one",
-            lambda c, mid, force=False, outcome_out=None: retried.append(mid) or True,
-        )
+        monkeypatch.setattr("rwmod.downloader.download_one", fake_download_one)
         result = download_batch(cfg, ["111"])
         assert result == {"111": True}
         assert retried == ["111"]
+        # The SteamCMD fallback retry must stay on SteamCMD (no re-dispatch).
+        assert retried_parallel_flags == [False]
 
     def test_batch_result_carries_structured_outcome(self, tmp_path: Path, monkeypatch):
         """P0-2: the historical dict return now carries per-id reasons."""

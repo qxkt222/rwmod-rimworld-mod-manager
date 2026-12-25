@@ -162,7 +162,10 @@ class TestCollectionChildrenInheritForce:
         item = QueueItem(id="A", force=force)
         q.items.append(item)
 
-        def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+        def fake_batch(
+            config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True
+        ):
+            assert allow_parallel is False  # engine=steamcmd → no nested parallel dispatch
             if extra_out is not None:
                 extra_out.append("B")
             return {mid: True for mid in ids}

@@ -897,6 +897,7 @@ class DownloadQueue:
                     force=force,
                     extra_out=extra,
                     progress_cb=_progress,
+                    allow_parallel=False,
                 )
                 self._apply_steamcmd_outcomes(config, iid, live, ok)
                 await self._notify()
@@ -1118,6 +1119,7 @@ class DownloadQueue:
                 force=force,
                 extra_out=extra,
                 progress_cb=progress_cb,
+                allow_parallel=False,
             )
             self._apply_steamcmd_outcomes(config, iid, fallback, ok)
             await self._notify()

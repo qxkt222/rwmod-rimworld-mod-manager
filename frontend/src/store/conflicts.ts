@@ -3,8 +3,9 @@
  * between an installed mod and the freshly staged workshop version.
  *
  * Writers: AppShell (initial refresh), the WS bridge (refresh when a queue
- * row flips to `conflict_pending`), the queue row / event console (openDialog)
- * and ConflictDialog (closeDialog / resolveAll).
+ * row flips to `conflict_pending`), the SSE transfer stream (throttled
+ * refresh while download/collection/import streams run), the queue row /
+ * event console (openDialog) and ConflictDialog (closeDialog / resolveAll).
  *
  * Auto-open rule: the dialog opens by itself only when a *new* conflict id
  * appears and the dialog is not already open. Closing it keeps the conflicts
@@ -19,6 +20,9 @@ import type { ConflictDecision, ConflictItem } from "../api/types";
 /** Decisions collected by the dialog, keyed by `ConflictItem.id`. */
 export type DecisionsByConflictId = Record<number, ConflictDecision[]>;
 
+/** Minimum gap between SSE-driven `GET /api/conflicts` refreshes. */
+const REFRESH_THROTTLE_MS = 1_500;
+
 interface ConflictsState {
   conflicts: ConflictItem[];
   open: boolean;
@@ -29,6 +33,8 @@ interface ConflictsState {
   seenConflictIds: number[];
 
   refresh: () => Promise<void>;
+  /** Refresh at most once per throttle window; trailing call is scheduled. */
+  refreshThrottled: () => void;
   /** Refresh only when the queue's `conflict_pending` id set changed. */
   refreshForQueue: (items: readonly { id: string; status?: string }[]) => void;
   openDialog: () => Promise<void>;
@@ -48,6 +54,17 @@ const INITIAL_STATE = {
 /** Signature of the `conflict_pending` ids in the last WS queue snapshot. */
 let lastQueueConflictKey = "";
 
+let lastRefreshAt = 0;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearRefreshThrottle(): void {
+  if (refreshTimer !== null) {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+  lastRefreshAt = 0;
+}
+
 function conflictPendingKey(items: readonly { id: string; status?: string }[]): string {
   return items
     .filter((item) => item.status === "conflict_pending")
@@ -60,6 +77,7 @@ export const useConflictsStore = create<ConflictsState>()((set, get) => ({
   ...INITIAL_STATE,
 
   refresh: async () => {
+    lastRefreshAt = Date.now();
     set({ loading: true });
     try {
       const data = await api.listConflicts();
@@ -78,6 +96,23 @@ export const useConflictsStore = create<ConflictsState>()((set, get) => ({
     } catch (error) {
       set({ loading: false, error: toMessage(error) });
     }
+  },
+
+  refreshThrottled: () => {
+    const now = Date.now();
+    const elapsed = now - lastRefreshAt;
+    if (elapsed >= REFRESH_THROTTLE_MS) {
+      void get().refresh();
+      return;
+    }
+    // Within the window: schedule one trailing refresh so the last conflict
+    // written during a download burst is still picked up once the stream
+    // goes quiet.
+    if (refreshTimer !== null) return;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      void get().refresh();
+    }, REFRESH_THROTTLE_MS - elapsed);
   },
 
   refreshForQueue: (items) => {
@@ -131,6 +166,7 @@ export const useConflictsStore = create<ConflictsState>()((set, get) => ({
 
 /** Test helper — restore the initial slice state. */
 export function resetConflicts(): void {
+  clearRefreshThrottle();
   lastQueueConflictKey = "";
   useConflictsStore.setState({ ...INITIAL_STATE });
 }

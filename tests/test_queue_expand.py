@@ -45,7 +45,8 @@ def test_self_referencing_extra_is_not_requeued(tmp_path: Path):
     q.items.append(item)
     calls: list[list[str]] = []
 
-    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True):
+        assert allow_parallel is False  # engine=steamcmd → no parallel dispatch
         calls.append(list(ids))
         if extra_out is not None:
             extra_out.append("A")  # cycle back to the item just downloaded
@@ -63,7 +64,8 @@ def test_new_extra_is_queued_once(tmp_path: Path):
     item = QueueItem(id="A")
     q.items.append(item)
 
-    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None):
+    def fake_batch(config, ids, force=False, extra_out=None, progress_cb=None, allow_parallel=True):
+        assert allow_parallel is False  # engine=steamcmd → no parallel dispatch
         if extra_out is not None:
             extra_out.extend(["B", "B"])  # duplicate children, deduped by add()
         return {mid: True for mid in ids}

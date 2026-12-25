@@ -25,6 +25,18 @@ _REAL_SAVE = _REAL_SAVES[0] if _REAL_SAVES else None
 _REAL_MODS_DIR = Path("D:/RimWorld/Mods")
 
 
+def _real_mods_present() -> bool:
+    """True when the real Mods dir exists *and* holds at least one mod folder.
+
+    An existing-but-empty ``D:/RimWorld/Mods`` (e.g. after the user cleared
+    it) must skip the real-install test instead of failing it.
+    """
+    try:
+        return _REAL_MODS_DIR.is_dir() and any(p.is_dir() for p in _REAL_MODS_DIR.iterdir())
+    except OSError:
+        return False
+
+
 class TestParseSaveMods:
     def test_from_string_content(self):
         content = """<?xml version="1.0"?>
@@ -159,7 +171,10 @@ class TestRealSaveReadOnly:
         assert result["unused_by_save"] == []
         assert result["loadable"] is True
 
-    @pytest.mark.skipif(not _REAL_MODS_DIR.is_dir(), reason="real Mods dir not available")
+    @pytest.mark.skipif(
+        _REAL_SAVE is None or not _real_mods_present(),
+        reason="real save or Mods dir not available",
+    )
     def test_only_official_content_is_missing(self):
         """The real save's 522 ids reduce to Core + 5 DLC after case folding."""
         from rwmod.metadata import installed_package_ids
