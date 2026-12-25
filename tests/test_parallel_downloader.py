@@ -744,6 +744,42 @@ class TestRunParallelSingleSuccess:
         outcomes = run_parallel(cfg, ["111"], progress_cb=boom)
         assert outcomes["111"].ok is True
 
+    def test_local_dir_resolved_for_whole_batch_without_per_mod_lookup(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        temp_db: Path,
+        cfg: Config,
+    ):
+        """One combined Mods lookup for the batch (no per-mod full scan)."""
+        for folder, wid in (("ModA", "111"), ("ModB", "222")):
+            d = cfg.mods_dir / folder
+            (d / "About").mkdir(parents=True, exist_ok=True)
+            (d / "About" / "PublishedFileId.txt").write_text(wid, encoding="utf-8")
+
+        def _forbidden(*args: object, **kwargs: object) -> None:
+            raise AssertionError("_find_existing must not be called per mod")
+
+        monkeypatch.setattr("rwmod.downloader._find_existing", _forbidden)
+        _record_install(monkeypatch, result=True)
+        procs = install_fake_popen(
+            monkeypatch,
+            [
+                {
+                    "events": _events_done("111") + _events_done("222"),
+                    "on_task": _prepare_callback({"111": {}, "222": {}}),
+                }
+            ],
+        )
+
+        outcomes = run_parallel(cfg, ["111", "222"])
+
+        assert outcomes["111"].ok and outcomes["222"].ok
+        mods = procs[0].writes[0]["mods"]
+        assert {m["workshop_id"]: m["local_dir"] for m in mods} == {
+            "111": str(cfg.mods_dir / "ModA"),
+            "222": str(cfg.mods_dir / "ModB"),
+        }
+
 
 class TestRunParallelConflict:
     def _local_mod(self, cfg: Config, folder: str, wid: str) -> Path:
@@ -1065,6 +1101,12 @@ class TestRunParallelRetries:
         assert outcome.ok is False
         assert outcome.error_detail == "并行下载器异常退出"
         assert outcome.error_kind == ErrorKind.UNKNOWN
+
+    def test_large_batch_timeout_is_not_capped_at_40_minutes(self):
+        """A 527-mod collection runs in one process, so the wait cap scales up."""
+        assert pd._process_timeout_secs(1) == 600.0
+        assert pd._process_timeout_secs(527) == float(pd._PROCESS_TIMEOUT_SECS)
+        assert pd._PROCESS_TIMEOUT_SECS >= 4 * 60 * 60
 
     def test_process_timeout_kills_and_fails_all(
         self,

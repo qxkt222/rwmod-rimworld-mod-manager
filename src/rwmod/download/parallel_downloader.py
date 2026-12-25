@@ -70,7 +70,9 @@ _PROXY_ENV_VARS = (
 
 #: Process wait cap (seconds); the effective cap grows with batch size, capped
 #: at this value: ``min(_PROCESS_TIMEOUT_SECS, max(600, 300 * len(mod_ids)))``.
-_PROCESS_TIMEOUT_SECS = 40 * 60
+#: A whole collection now runs in one process (hundreds of mods), so the old
+#: 40-minute ceiling would cut large collections off mid-download.
+_PROCESS_TIMEOUT_SECS = 4 * 60 * 60
 _MIN_PROCESS_TIMEOUT_SECS = 600.0
 _SECS_PER_MOD = 300.0
 #: How often the wait loop checks ``cancel_event``.
@@ -85,6 +87,14 @@ _THREAD_JOIN_SECS = 5.0
 _MANIFEST_FILENAME = ".rwmod-manifest.json"
 _PREV_MANIFEST_SUFFIX = ".prev.json"
 _FATAL_ABNORMAL_EXIT = "并行下载器异常退出"
+
+
+def _process_timeout_secs(batch_size: int) -> float:
+    """Wait cap for one process run: grows with batch size, capped globally."""
+    return min(
+        float(_PROCESS_TIMEOUT_SECS),
+        max(_MIN_PROCESS_TIMEOUT_SECS, _SECS_PER_MOD * batch_size),
+    )
 
 
 class ConflictInstanceNotFoundError(ValueError):
@@ -488,10 +498,7 @@ def _run_process_batch(
     stdout_thread.start()
     stderr_thread.start()
 
-    timeout_secs = min(
-        float(_PROCESS_TIMEOUT_SECS),
-        max(_MIN_PROCESS_TIMEOUT_SECS, _SECS_PER_MOD * len(batch_ids)),
-    )
+    timeout_secs = _process_timeout_secs(len(batch_ids))
     timed_out, _cancel_sent = _wait_process(proc, cancel_event, timeout_secs)
     returncode = proc.poll()
 
@@ -531,6 +538,7 @@ def _prepare_mod(
     mod_id: str,
     scope_dir: Path,
     instance_id: str | None,
+    existing_map: dict[str, Path | None] | None = None,
 ) -> _ModPrep:
     out_dir = scope_dir / mod_id
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -554,7 +562,10 @@ def _prepare_mod(
     if folder:
         local_dir = _folder_under(mods_dir, folder)
     if local_dir is None:
-        found = downloader._find_existing(mods_dir, mod_id, instance_id=instance_id)
+        if existing_map is not None:
+            found = existing_map.get(mod_id)
+        else:
+            found = downloader._find_existing(mods_dir, mod_id, instance_id=instance_id)
         if found is not None and found.is_dir():
             local_dir = found
     return _ModPrep(
@@ -754,12 +765,24 @@ def run_parallel(
 
     scope = instance_id or "_default"
     scope_dir = staging_root() / scope
+    # One combined lookup for the whole batch: _prepare_mod falls back to a
+    # full Mods scan for every missing id, which on a 500-mod collection
+    # meant 500 scans before the engine even started.
+    try:
+        existing_map: dict[str, Path | None] | None = downloader._find_existing_many(
+            Path(config.mods_dir), unique, instance_id=instance_id
+        )
+    except Exception:  # noqa: BLE001 — optimisation only; _prepare_mod falls back
+        _log.debug("批量查找已安装 Mod 失败，回退逐个查找")
+        existing_map = None
     prep_map: dict[str, _ModPrep] = {}
     outcomes: dict[str, ParallelOutcome] = {}
     for mid in unique:
         try:
             scope_dir.mkdir(parents=True, exist_ok=True)
-            prep_map[mid] = _prepare_mod(config, mid, scope_dir, instance_id)
+            prep_map[mid] = _prepare_mod(
+                config, mid, scope_dir, instance_id, existing_map=existing_map
+            )
         except Exception as e:  # noqa: BLE001 — one bad mod must not sink the batch
             _log.exception("准备并行下载 %s 失败", mid)
             outcomes[mid] = ParallelOutcome(

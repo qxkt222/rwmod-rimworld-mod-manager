@@ -1438,6 +1438,53 @@ class TestSSE:
         summary = [e for e in events if e["event"] == "info" and e.get("skipped") == 1]
         assert summary and "已安装" in summary[0]["msg"]
 
+    def test_collection_stream_parallel_engine_sends_whole_collection_in_one_batch(
+        self, client: TestClient
+    ):
+        """Parallel engine caps mods/connections itself: no BATCH_SIZE slicing."""
+        children = [str(1000 + i) for i in range(10)]
+        calls: list[list[str]] = []
+
+        def _fake_batch(_cfg, ids, **kwargs):
+            calls.append(list(ids))
+            return {i: True for i in ids}
+
+        with (
+            patch("rwmod.routers.download.is_collection", return_value=True),
+            patch("rwmod.routers.download.fetch_collection_children", return_value=children),
+            patch("rwmod.routers.download._parallel_ready", return_value=True),
+            patch("rwmod.routers.download.download_batch", side_effect=_fake_batch),
+        ):
+            resp = client.get("/api/download/stream?id=123456")
+
+        assert calls == [children]
+        batch_lines = [
+            e
+            for e in _sse_events(resp.text)
+            if e["event"] == "info" and str(e.get("msg", "")).startswith("[")
+        ]
+        assert len(batch_lines) == 1
+        assert "1-10/10" in batch_lines[0]["msg"]
+
+    def test_collection_stream_steamcmd_still_batches_by_six(self, client: TestClient):
+        children = [str(1000 + i) for i in range(10)]
+        calls: list[list[str]] = []
+
+        def _fake_batch(_cfg, ids, **kwargs):
+            calls.append(list(ids))
+            return {i: True for i in ids}
+
+        with (
+            patch("rwmod.routers.download.is_collection", return_value=True),
+            patch("rwmod.routers.download.fetch_collection_children", return_value=children),
+            patch("rwmod.routers.download._parallel_ready", return_value=False),
+            patch("rwmod.routers.download.download_batch", side_effect=_fake_batch),
+        ):
+            client.get("/api/download/stream?id=123456")
+
+        assert [len(c) for c in calls] == [6, 4]
+        assert calls[0] + calls[1] == children
+
     def test_stream_never_emits_comment_heartbeats(self, client: TestClient):
         """Heartbeats inside a batch are `data:` info events, and the solo-download
         heartbeat is swallowed by _drain_heartbeat — no `:` comment lines exist."""
@@ -1890,6 +1937,28 @@ class TestDownloadRouterBranches:
             )
         assert body["total"] == 2
         assert calls == [["111"], ["999"]]
+
+    def test_import_collection_parallel_engine_sends_whole_collection_in_one_batch(
+        self, client: TestClient
+    ):
+        children = [str(1000 + i) for i in range(10)]
+        calls: list[list[str]] = []
+
+        def _fake_batch(_cfg, ids, force=False, extra_out=None):
+            calls.append(list(ids))
+            return {i: True for i in ids}
+
+        with (
+            patch("rwmod.routers.download.fetch_collection_children", return_value=children),
+            patch("rwmod.routers.download._parallel_ready", return_value=True),
+            patch("rwmod.routers.download.download_batch", side_effect=_fake_batch),
+        ):
+            body = _assert_200_data(
+                client.post("/api/import/collection", json={"collection_id": "123456"})
+            )
+        assert calls == [children]
+        assert body["total"] == 10
+        assert all(r["ok"] for r in body["results"])
 
     def test_import_sort_reports_unknown_packages(self, client: TestClient):
         xml = (

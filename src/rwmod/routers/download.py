@@ -16,6 +16,7 @@ from rwmod.downloader import (
     BATCH_SIZE,
     DownloadOutcome,
     _find_existing,
+    _parallel_ready,
     download_batch,
     download_one,
     explain_outcome,
@@ -255,12 +256,19 @@ async def _collection_event_stream(cfg: Config, mid: str, force: bool):
     planned = len(to_download)
     # Batch pipeline: BATCH_SIZE mods per SteamCMD process, with missing
     # dependencies / sub-collections (extra) automatically appended so the
-    # whole dependency graph drains in one stream.
+    # whole dependency graph drains in one stream. The parallel engine caps
+    # mods/connections itself, so it gets the whole remaining list in one
+    # process instead of paying a fresh login per 6-mod batch.
     pending = list(to_download)
     seen: set[str] = set(pending)
+    use_parallel = _parallel_ready(cfg)
     while pending:
-        batch = pending[:BATCH_SIZE]
-        pending = pending[BATCH_SIZE:]
+        if use_parallel:
+            batch = pending
+            pending = []
+        else:
+            batch = pending[:BATCH_SIZE]
+            pending = pending[BATCH_SIZE:]
         yield f"data: {_sse_event('info', msg=f'[{i + 1}-{i + len(batch)}/{planned}] 批量下载中...')}\n\n"
         extra: list[str] = []
         # Live SteamCMD byte progress → forwarded as SSE 'progress'
@@ -461,13 +469,19 @@ async def import_collection_api(
         raise HTTPException(404, "未能获取合集内容")
     _log.info("合集 %s 包含 %s 个 Mod", collection_id, len(mod_ids))
     # Batch pipeline: BATCH_SIZE mods per SteamCMD process; missing
-    # dependencies / sub-collections (extra) are drained too.
+    # dependencies / sub-collections (extra) are drained too. The parallel
+    # engine handles the whole remaining list in one process.
     results: list[dict] = []
     pending = list(mod_ids)
     seen: set[str] = set(pending)
+    use_parallel = _parallel_ready(cfg)
     while pending:
-        batch = pending[:BATCH_SIZE]
-        pending = pending[BATCH_SIZE:]
+        if use_parallel:
+            batch = pending
+            pending = []
+        else:
+            batch = pending[:BATCH_SIZE]
+            pending = pending[BATCH_SIZE:]
         extra: list[str] = []
         ok_map = await asyncio.to_thread(download_batch, cfg, batch, force=force, extra_out=extra)
         for mid in batch:
